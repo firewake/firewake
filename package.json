@@ -15,7 +15,6 @@
 	"homepage": "https://github.com/firewake/firewake#readme",
 	"packageManager": "pnpm@12.21.0",
 	"scripts": {
-		"preinstall": "only-allow pnpm",
 		"build": "turbo run build",
 		"typecheck": "turbo run typecheck",
 		"test": "turbo run test",
@@ -27,9 +26,15 @@
 	"engines": {
 		"node": ">=24.11.0 <25"
 	},
+	"devEngines": {
+		"packageManager": {
+			"name": "pnpm",
+			"version": "12.21.0",
+			"onFail": "download"
+		}
+	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.8",
-		"only-allow": "^1.2.2",
 		"turbo": "^2.11.13"
 	}
 }

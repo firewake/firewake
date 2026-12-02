@@ -5,7 +5,7 @@
 - Node.js `>=24.11.0 <25`
 - pnpm 12.21.0
 
-The repository enforces pnpm and the Node engine during installation.
+The repository pins pnpm via `packageManager` / `devEngines.packageManager` and enforces the Node engine with `engines` plus `engine-strict=true`.
 
 ## Local setup
 
