@@ -53,6 +53,15 @@ describe("parseYaml", () => {
 		});
 	});
 
+	it("rejects an empty document", () => {
+		const result = parseYaml("", schema);
+
+		expect(result).toMatchObject({
+			success: false,
+			issues: [{ code: "INVALID_SCHEMA" }],
+		});
+	});
+
 	it("rejects unknown fields in strict schemas", () => {
 		const result = parseYaml("name: example\ncount: 5\nunknown: true", schema);
 

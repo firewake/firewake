@@ -3,12 +3,24 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
+	"description": "Firewake workspace tooling monorepo.",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/firewake/firewake.git"
+	},
+	"bugs": {
+		"url": "https://github.com/firewake/firewake/issues"
+	},
+	"homepage": "https://github.com/firewake/firewake#readme",
 	"packageManager": "pnpm@12.21.0",
 	"scripts": {
+		"preinstall": "only-allow pnpm",
 		"build": "turbo run build",
 		"typecheck": "turbo run typecheck",
 		"test": "turbo run test",
 		"lint": "biome check .",
+		"lint:ci": "biome ci .",
 		"format": "biome check --write .",
 		"dev": "turbo run dev"
 	},
@@ -17,6 +29,7 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.8",
+		"only-allow": "^1.2.2",
 		"turbo": "^2.11.13"
 	}
 }

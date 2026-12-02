@@ -1,0 +1,28 @@
+# Contributing to firewake
+
+## Requirements
+
+- Node.js `>=24.11.0 <25`
+- pnpm 12.21.0
+
+The repository enforces pnpm and the Node engine during installation.
+
+## Local setup
+
+```sh
+pnpm install
+pnpm lint:ci
+pnpm typecheck
+pnpm build
+pnpm test
+```
+
+`pnpm test` runs both Core unit tests and CLI integration tests. The integration tests invoke the built production CLI, not the development runner.
+
+## Pull requests
+
+- Keep a change focused and include tests for observable behavior.
+- Preserve the workspace contract: configuration is at `firewake/firewake.yaml`, and no implicit parent-directory discovery exists.
+- Run the full local quality gate before requesting review.
+
+GitHub Actions repeats the quality gate on Linux and exercises the built CLI on Windows.

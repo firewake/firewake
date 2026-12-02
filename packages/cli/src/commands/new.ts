@@ -3,6 +3,8 @@ import { relative } from "node:path";
 import { type CreateWorkspaceIssue, createWorkspace } from "@firewake/core";
 import { Args, Command } from "@oclif/core";
 
+import { failWithIssues, runCommandAction } from "../util/command-error.js";
+
 export default class New extends Command {
 	static override args = {
 		name: Args.string({
@@ -21,18 +23,22 @@ export default class New extends Command {
 
 		this.log(`Creating workspace "${args.name}"…`);
 
-		const result = await createWorkspace({
-			name: args.name,
-			parentDirectory: process.cwd(),
-		});
+		const result = await runCommandAction(this, () =>
+			createWorkspace({
+				name: args.name,
+				parentDirectory: process.cwd(),
+			}),
+		);
 
 		if (!result.success) {
-			const primary = result.issues[0];
+			const suggestions = suggestionsFor(result.issues[0]);
 
-			this.error(formatCreateFailure(result.issues), {
-				code: primary?.code,
-				suggestions: suggestionsFor(primary),
-			});
+			failWithIssues(
+				this,
+				"Failed to create workspace.",
+				result.issues,
+				suggestions === undefined ? {} : { suggestions },
+			);
 		}
 
 		const { workspace } = result;
@@ -61,16 +67,6 @@ function displayPath(absolutePath: string): string {
 	}
 
 	return relativePath;
-}
-
-function formatCreateFailure(issues: CreateWorkspaceIssue[]): string {
-	const messages = issues.map((issue) => issue.message);
-
-	if (messages.length === 1) {
-		return `Failed to create workspace.\n${messages[0]}`;
-	}
-
-	return `Failed to create workspace.\n${messages.map((message) => `  ${message}`).join("\n")}`;
 }
 
 function suggestionsFor(

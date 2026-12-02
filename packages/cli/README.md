@@ -11,7 +11,14 @@ pnpm install
 pnpm build
 ```
 
-Then run the CLI from `packages/cli` (or via your local package binary setup).
+Run the built production CLI from this package:
+
+```sh
+node bin/run.js --help
+node bin/run.js new my-app
+```
+
+On Windows, use `bin\run.cmd --help`. For local source development, use `node bin/dev.js --help`.
 
 ## Commands
 
@@ -32,3 +39,17 @@ firewake validate
 ```
 
 Exits with an error and prints issues if validation fails; prints a short success message when the workspace is valid.
+
+The command validates only `./firewake/firewake.yaml`; it does not search parent directories. Expected workspace errors are shown with stable issue codes such as `FILE_NOT_FOUND` and `INVALID_SCHEMA`. Unexpected runtime failures use `UNEXPECTED_ERROR`.
+
+## Development
+
+Integration tests execute the built production CLI (`bin/run.js`), so build before testing. From the monorepo root:
+
+```sh
+pnpm --filter firewake build
+pnpm --filter firewake typecheck
+pnpm --filter firewake test
+```
+
+Or run the full Turbo gate with `pnpm test` (builds dependencies first).

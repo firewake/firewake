@@ -2,7 +2,7 @@
 
 firewake is a toolkit for declaring and validating project workspaces, with a longer-term goal of model-driven code generation and reusable plugins.
 
-The project is early. Expect breaking changes.
+The project is early. Expect breaking changes while `schemaVersion: 1` is established.
 
 ## Packages
 
@@ -23,13 +23,30 @@ pnpm install
 pnpm build
 ```
 
-Useful scripts:
+Run the complete local quality gate with:
 
 ```sh
-pnpm test
-pnpm lint
+pnpm lint:ci
+pnpm build
 pnpm typecheck
+pnpm test
 ```
+
+`pnpm test` includes Core unit tests and CLI integration tests. Linux CI runs that full gate; Windows CI runs `pnpm build`, `pnpm test`, and a `run.cmd --help` smoke check.
+
+## Workspace layout
+
+A workspace always has its configuration at:
+
+```text
+<workspace-root>/firewake/firewake.yaml
+```
+
+`firewake validate` and `loadWorkspace(directory)` validate only the directory provided. They do not search parent or child directories for a workspace configuration.
+
+## Contributing
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for supported tooling, local checks, and pull request expectations.
 
 ## Website
 

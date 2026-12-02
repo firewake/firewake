@@ -8,6 +8,7 @@ export interface YamlIssue {
 		| "INVALID_YAML"
 		| "INVALID_SCHEMA";
 	message: string;
+	path?: readonly (string | number)[];
 }
 
 export type YamlResult<T> =
@@ -54,10 +55,15 @@ export function parseYaml<T extends z.ZodType>(
 			success: false,
 			issues: result.error.issues.map((issue) => {
 				const path = issue.path.map(String).join(".");
+				const structuredPath = issue.path.filter(
+					(segment): segment is string | number =>
+						typeof segment === "string" || typeof segment === "number",
+				);
 
 				return {
 					code: "INVALID_SCHEMA",
 					message: path ? `${path}: ${issue.message}` : issue.message,
+					...(structuredPath.length > 0 ? { path: structuredPath } : {}),
 				};
 			}),
 		};

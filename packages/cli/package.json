@@ -6,9 +6,15 @@
 	"type": "module",
 	"author": "firewake",
 	"license": "MIT",
-	"repository": "firewake/firewake",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/firewake/firewake.git",
+		"directory": "packages/cli"
+	},
 	"homepage": "https://github.com/firewake/firewake",
-	"bugs": "https://github.com/firewake/firewake/issues",
+	"bugs": {
+		"url": "https://github.com/firewake/firewake/issues"
+	},
 	"bin": {
 		"firewake": "./bin/run.js"
 	},
@@ -29,7 +35,8 @@
 		"oclif": "^4",
 		"shx": "^0.3.3",
 		"ts-node": "^10",
-		"typescript": "^7"
+		"typescript": "^7",
+		"vitest": "^5.1.1"
 	},
 	"oclif": {
 		"bin": "firewake",
@@ -41,7 +48,8 @@
 		"topicSeparator": " "
 	},
 	"scripts": {
-		"build": "shx rm -rf dist && tsc -b",
-		"typecheck": "tsc --noEmit"
+		"build": "shx rm -rf dist && tsc -p tsconfig.build.json",
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"test": "vitest run"
 	}
 }

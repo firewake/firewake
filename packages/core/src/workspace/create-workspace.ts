@@ -1,10 +1,14 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import { stringify } from "yaml";
 
 import type { LoadedWorkspace } from "./load-workspace";
 import { type WorkspaceConfig, workspaceSchema } from "./workspace.schema";
+import {
+	workspaceConfigDirectory,
+	workspaceConfigPath,
+} from "./workspace-paths";
 
 export interface CreateWorkspaceIssue {
 	code: "DIRECTORY_EXISTS" | "INVALID_NAME" | "WRITE_FAILED";
@@ -24,20 +28,34 @@ export interface CreateWorkspaceOptions {
 	parentDirectory: string;
 }
 
-function isInvalidName(name: string): boolean {
-	if (name.length === 0) {
-		return true;
-	}
+function hasCode(error: unknown, code: string): boolean {
+	return (
+		error !== null &&
+		typeof error === "object" &&
+		"code" in error &&
+		error.code === code
+	);
+}
 
-	if (name === "." || name === "..") {
+async function pathExists(path: string): Promise<boolean> {
+	try {
+		await lstat(path);
 		return true;
-	}
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return false;
+		}
 
-	if (name.includes("/") || name.includes("\\") || name.includes(sep)) {
-		return true;
+		throw error;
 	}
+}
 
-	return false;
+async function removeDirectoryBestEffort(directory: string): Promise<void> {
+	try {
+		await rm(directory, { force: true, recursive: true });
+	} catch {
+		// The original write error is more useful than a cleanup failure.
+	}
 }
 
 export async function createWorkspace(
@@ -46,20 +64,6 @@ export async function createWorkspace(
 	const name = options.name.trim();
 	const parentDirectory = resolve(options.parentDirectory);
 	const rootDirectory = join(parentDirectory, name);
-
-	if (isInvalidName(name)) {
-		return {
-			success: false,
-			rootDirectory,
-			issues: [
-				{
-					code: "INVALID_NAME",
-					message:
-						"Name must be a non-empty folder name without path separators.",
-				},
-			],
-		};
-	}
 
 	const config: WorkspaceConfig = {
 		schemaVersion: 1,
@@ -83,26 +87,77 @@ export async function createWorkspace(
 		};
 	}
 
-	const configDirectory = join(rootDirectory, "firewake");
-	const configPath = join(configDirectory, "firewake.yaml");
+	const configPath = workspaceConfigPath(rootDirectory);
 
 	try {
-		await mkdir(rootDirectory);
-	} catch (error) {
-		const exists =
-			error !== null &&
-			typeof error === "object" &&
-			"code" in error &&
-			error.code === "EEXIST";
-
-		if (exists) {
+		if (await pathExists(rootDirectory)) {
 			return {
 				success: false,
 				rootDirectory,
 				issues: [
 					{
 						code: "DIRECTORY_EXISTS",
-						message: `A directory already exists at ${rootDirectory}.`,
+						message: `A file or directory already exists at ${rootDirectory}.`,
+					},
+				],
+			};
+		}
+	} catch {
+		return {
+			success: false,
+			rootDirectory,
+			issues: [
+				{
+					code: "WRITE_FAILED",
+					message: `Could not access workspace location at ${rootDirectory}.`,
+				},
+			],
+		};
+	}
+
+	let stagingDirectory: string | undefined;
+
+	try {
+		stagingDirectory = await mkdtemp(join(parentDirectory, ".firewake-"));
+		const stagingConfigDirectory = workspaceConfigDirectory(stagingDirectory);
+		const stagingConfigPath = workspaceConfigPath(stagingDirectory);
+
+		await mkdir(stagingConfigDirectory);
+		await writeFile(stagingConfigPath, stringify(parsed.data), "utf8");
+		await rename(stagingDirectory, rootDirectory);
+	} catch (error) {
+		if (stagingDirectory !== undefined) {
+			await removeDirectoryBestEffort(stagingDirectory);
+		}
+
+		let targetExists = false;
+
+		try {
+			targetExists =
+				hasCode(error, "EEXIST") ||
+				hasCode(error, "ENOTEMPTY") ||
+				(await pathExists(rootDirectory));
+		} catch {
+			return {
+				success: false,
+				rootDirectory,
+				issues: [
+					{
+						code: "WRITE_FAILED",
+						message: `Could not create workspace at ${rootDirectory}.`,
+					},
+				],
+			};
+		}
+
+		if (targetExists) {
+			return {
+				success: false,
+				rootDirectory,
+				issues: [
+					{
+						code: "DIRECTORY_EXISTS",
+						message: `A file or directory already exists at ${rootDirectory}.`,
 					},
 				],
 			};
@@ -114,29 +169,7 @@ export async function createWorkspace(
 			issues: [
 				{
 					code: "WRITE_FAILED",
-					message:
-						error instanceof Error
-							? `Could not create workspace directory: ${error.message}`
-							: `Could not create workspace directory at ${rootDirectory}.`,
-				},
-			],
-		};
-	}
-
-	try {
-		await mkdir(configDirectory);
-		await writeFile(configPath, stringify(parsed.data), "utf8");
-	} catch (error) {
-		return {
-			success: false,
-			rootDirectory,
-			issues: [
-				{
-					code: "WRITE_FAILED",
-					message:
-						error instanceof Error
-							? `Could not write workspace configuration: ${error.message}`
-							: `Could not write workspace configuration to ${configPath}.`,
+					message: `Could not create workspace at ${rootDirectory}.`,
 				},
 			],
 		};
