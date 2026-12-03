@@ -3,19 +3,47 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
+	"description": "Workspace configuration library for Firewake.",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/firewake/firewake.git",
+		"directory": "packages/core"
+	},
+	"bugs": {
+		"url": "https://github.com/firewake/firewake/issues"
+	},
+	"homepage": "https://github.com/firewake/firewake#readme",
+	"engines": {
+		"node": ">=24.11.0 <25"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"types": "./dist/index.d.mts",
 	"scripts": {
 		"build": "tsdown",
-		"typecheck": "tsc --noEmit",
-		"test": "vitest run"
+		"typecheck": "tsc --noEmit"
 	},
 	"devDependencies": {
-		"@types/node": "^26.6.6",
+		"@types/node": "^24",
+		"@types/validate-npm-package-name": "^4.0.2",
 		"tsdown": "^0.23.7",
-		"typescript": "^7.0.2",
-		"vitest": "^5.1.1"
+		"typescript": "^7",
+		"unrun": "^0.3.1"
 	},
 	"dependencies": {
+		"validate-npm-package-name": "^7.0.2",
 		"yaml": "^2.9.1",
 		"zod": "^4.6.7"
+	},
+	"exports": {
+		".": {
+			"types": "./dist/index.d.mts",
+			"import": "./dist/index.mjs"
+		},
+		"./package.json": "./package.json"
 	}
 }

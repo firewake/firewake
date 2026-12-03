@@ -1,9 +1,10 @@
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import { loadYamlFile } from "../yaml/load-yaml-file";
 import type { YamlIssue } from "../yaml/parse-yaml";
 
 import { type WorkspaceConfig, workspaceSchema } from "./workspace.schema";
+import { workspaceConfigPath } from "./workspace-paths";
 
 export interface LoadedWorkspace {
 	rootDirectory: string;
@@ -24,7 +25,7 @@ export async function loadWorkspace(
 ): Promise<LoadWorkspaceResult> {
 	const rootDirectory = resolve(directory);
 
-	const configPath = join(rootDirectory, "firewake", "firewake.yaml");
+	const configPath = workspaceConfigPath(rootDirectory);
 
 	const result = await loadYamlFile(configPath, workspaceSchema);
 
