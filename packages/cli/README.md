@@ -44,12 +44,9 @@ The command validates only `./firewake/firewake.yaml`; it does not search parent
 
 ## Development
 
-The CLI tests are a few smoke tests that spawn the real `bin/run.js`, so build before testing. From the monorepo root:
+From the monorepo root:
 
 ```sh
 pnpm --filter firewake build
 pnpm --filter firewake typecheck
-pnpm --filter firewake test
 ```
-
-Or run the full Turbo gate with `pnpm test` (builds dependencies first).

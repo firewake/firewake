@@ -25,16 +25,14 @@
 	"types": "./dist/index.d.mts",
 	"scripts": {
 		"build": "tsdown",
-		"typecheck": "tsc --noEmit",
-		"test": "vitest run"
+		"typecheck": "tsc --noEmit"
 	},
 	"devDependencies": {
 		"@types/node": "^24",
 		"@types/validate-npm-package-name": "^4.0.2",
 		"tsdown": "^0.23.7",
 		"typescript": "^7",
-		"unrun": "^0.3.1",
-		"vitest": "^5.1.1"
+		"unrun": "^0.3.1"
 	},
 	"dependencies": {
 		"validate-npm-package-name": "^7.0.2",

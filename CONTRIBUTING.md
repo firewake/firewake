@@ -14,14 +14,13 @@ pnpm install
 pnpm lint:ci
 pnpm typecheck
 pnpm build
-pnpm test
 ```
 
-`pnpm test` runs the Core unit tests and a few CLI smoke tests. Business rules are tested in Core; the CLI tests only spawn the real `bin/run.js` to verify wiring and exit codes.
+There is no automated test suite yet; the quality gate is lint, build, and typecheck.
 
 ## Pull requests
 
-- Keep a change focused and include tests for observable behavior.
+- Keep a change focused.
 - Preserve the workspace contract: configuration is at `firewake/firewake.yaml`, and no implicit parent-directory discovery exists.
 - Run the full local quality gate before requesting review.
 

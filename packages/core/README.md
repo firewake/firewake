@@ -28,7 +28,6 @@ This package is private to the monorepo for now (`workspace:*` from the CLI). Pu
 From the repository root:
 
 ```sh
-pnpm --filter @firewake/core test
 pnpm --filter @firewake/core typecheck
 pnpm --filter @firewake/core build
 ```

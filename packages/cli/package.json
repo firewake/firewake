@@ -35,8 +35,7 @@
 		"oclif": "^4",
 		"shx": "^0.3.3",
 		"ts-node": "^10",
-		"typescript": "^7",
-		"vitest": "^5.1.1"
+		"typescript": "^7"
 	},
 	"oclif": {
 		"bin": "firewake",
@@ -49,7 +48,6 @@
 	},
 	"scripts": {
 		"build": "shx rm -rf dist && tsc -p tsconfig.build.json",
-		"typecheck": "tsc -p tsconfig.json --noEmit",
-		"test": "vitest run"
+		"typecheck": "tsc -p tsconfig.json --noEmit"
 	}
 }

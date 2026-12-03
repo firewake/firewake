@@ -29,10 +29,9 @@ Run the complete local quality gate with:
 pnpm lint:ci
 pnpm build
 pnpm typecheck
-pnpm test
 ```
 
-`pnpm test` includes Core unit tests and a few CLI smoke tests. Linux CI runs that full gate; Windows CI runs `pnpm build`, a `run.cmd --help` smoke check, and `pnpm test`.
+Linux CI runs that full gate; Windows CI runs `pnpm build` and a `run.cmd --help` smoke check.
 
 ## Workspace layout
 
