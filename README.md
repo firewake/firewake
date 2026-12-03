@@ -32,7 +32,7 @@ pnpm typecheck
 pnpm test
 ```
 
-`pnpm test` includes Core unit tests and CLI integration tests. Linux CI runs that full gate; Windows CI runs `pnpm build`, a `run.cmd --help` smoke check, and `pnpm test`.
+`pnpm test` includes Core unit tests and a few CLI smoke tests. Linux CI runs that full gate; Windows CI runs `pnpm build`, a `run.cmd --help` smoke check, and `pnpm test`.
 
 ## Workspace layout
 

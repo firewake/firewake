@@ -15,8 +15,7 @@ type ExecFileFailure = ExecFileException & { stderr?: string; stdout?: string };
 
 /**
  * Runs the real `bin/run.js` entrypoint in a child process, the way an
- * installed CLI is started. Use sparingly: most behavior is covered
- * in-process through `runFirewake`.
+ * installed CLI is started.
  */
 export async function runBin(args: string[], cwd: string): Promise<BinResult> {
 	const pending = execFileAsync(process.execPath, [binPath, ...args], {
@@ -28,7 +27,8 @@ export async function runBin(args: string[], cwd: string): Promise<BinResult> {
 			// An installed CLI never runs that way.
 			NODE_ENV: "production",
 		},
-		timeout: 30_000,
+		// Shorter than the test timeout so a hang fails with captured output.
+		timeout: 45_000,
 		windowsHide: true,
 	});
 

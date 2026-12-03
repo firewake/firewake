@@ -49,8 +49,21 @@ jobs:
       - run: packages\cli\bin\run.cmd --help
       - name: Measure CLI startup
         run: |
-          1..3 | ForEach-Object {
-            $ms = (Measure-Command { node packages/cli/bin/run.js --help | Out-Null }).TotalMilliseconds
-            "run ${_}: $([math]::Round($ms)) ms"
+          $bin = Join-Path $PWD "packages/cli/bin/run.js"
+          $repo = $PWD.Path
+          function Probe($label, $dir) {
+            Push-Location $dir
+            $ms = (Measure-Command { node $bin --help | Out-Null }).TotalMilliseconds
+            Pop-Location
+            "${label}: $([math]::Round($ms)) ms"
           }
+          Probe "cwd=repo" $repo
+          Probe "cwd=RUNNER_TEMP ($env:RUNNER_TEMP)" $env:RUNNER_TEMP
+          Probe "cwd=TEMP ($env:TEMP)" $env:TEMP
+          $env:NODE_ENV = "production"
+          $env:FORCE_COLOR = "0"
+          Probe "cwd=TEMP, NODE_ENV=production" $env:TEMP
+          Remove-Item Env:NODE_ENV, Env:FORCE_COLOR
+          $ms = (Measure-Command { pnpm --filter firewake exec node bin/run.js --help | Out-Null }).TotalMilliseconds
+          "via pnpm exec: $([math]::Round($ms)) ms"
       - run: pnpm test

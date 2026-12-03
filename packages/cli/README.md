@@ -44,7 +44,7 @@ The command validates only `./firewake/firewake.yaml`; it does not search parent
 
 ## Development
 
-Command tests run in-process (via `@oclif/test`) against the built `dist/` output, and a few smoke tests spawn the real `bin/run.js`. Both need a build first. From the monorepo root:
+The CLI tests are a few smoke tests that spawn the real `bin/run.js`, so build before testing. From the monorepo root:
 
 ```sh
 pnpm --filter firewake build

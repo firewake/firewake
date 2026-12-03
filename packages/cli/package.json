@@ -31,7 +31,6 @@
 		"@oclif/plugin-help": "^6"
 	},
 	"devDependencies": {
-		"@oclif/test": "^4.2.0",
 		"@types/node": "^24",
 		"oclif": "^4",
 		"shx": "^0.3.3",

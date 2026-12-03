@@ -194,9 +194,6 @@ importers:
         specifier: ^6
         version: 6.3.0
     devDependencies:
-      '@oclif/test':
-        specifier: ^4.2.0
-        version: 4.2.0(@oclif/core@4.14.0)(supports-color@8.1.1)
       '@types/node':
         specifier: ^24
         version: 24.19.2
@@ -600,12 +597,6 @@ packages:
   '@oclif/plugin-warn-if-update-available@3.2.0':
     resolution: {integrity: sha512-E7l+/NTjddOi32Q9G1CWzEtuh0EwNylVHfTRlFxlZD50v1oBqBpziWh+Dzz6oAIe4ee5U7EUc7lP22aLxpW3vA==}
     engines: {node: '>=18.0.0'}
-
-  '@oclif/test@4.2.0':
-    resolution: {integrity: sha512-CPNWjgtRnvLs9R2lKggIWg3wZM7TcV5LEymgnF6y9N7NkgiTF/YLo9sZR+FeIsn7b/6iffHcsdwuue0g1CGebQ==}
-    engines: {node: '>=18.0.0'}
-    peerDependencies:
-      '@oclif/core': '>= 3.0.0'
 
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
@@ -2594,14 +2585,6 @@ snapshots:
       http-call: 5.3.0(supports-color@8.1.1)
       lodash: 4.18.1
       registry-auth-token: 5.1.1
-    transitivePeerDependencies:
-      - supports-color
-
-  '@oclif/test@4.2.0(@oclif/core@4.14.0)(supports-color@8.1.1)':
-    dependencies:
-      '@oclif/core': 4.14.0
-      ansis: 3.17.0
-      debug: 4.4.3(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 

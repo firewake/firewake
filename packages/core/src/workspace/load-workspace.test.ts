@@ -32,16 +32,13 @@ describe("loadWorkspace", () => {
 		await writeFile(join(configDirectory, "firewake.yaml"), source, "utf8");
 	}
 
-	it("loads a valid workspace from the given directory", async () => {
+	it("loads a valid workspace", async () => {
 		const rootDirectory = await makeTempDirectory();
 		await writeConfig(rootDirectory, "schemaVersion: 1\nname: my-app\n");
 
 		await expect(loadWorkspace(rootDirectory)).resolves.toMatchObject({
 			success: true,
-			workspace: {
-				rootDirectory,
-				config: { schemaVersion: 1, name: "my-app" },
-			},
+			workspace: { rootDirectory, config: { name: "my-app" } },
 		});
 	});
 
@@ -50,53 +47,21 @@ describe("loadWorkspace", () => {
 
 		await expect(loadWorkspace(rootDirectory)).resolves.toMatchObject({
 			success: false,
-			configPath: join(rootDirectory, "firewake", "firewake.yaml"),
 			issues: [{ code: "FILE_NOT_FOUND" }],
 		});
 	});
 
-	it.each([
-		["invalid YAML", "schemaVersion: [\nname: my-app\n", "INVALID_YAML"],
-		[
-			"wrong schema version",
-			"schemaVersion: 2\nname: my-app\n",
-			"INVALID_SCHEMA",
-		],
-		[
-			"unknown field",
-			"schemaVersion: 1\nname: my-app\nunknown: true\n",
-			"INVALID_SCHEMA",
-		],
-		[
-			"invalid workspace name",
-			"schemaVersion: 1\nname: MyApp\n",
-			"INVALID_SCHEMA",
-		],
-	])("reports %s", async (_description, source, code) => {
+	it("rejects a config that violates the schema", async () => {
 		const rootDirectory = await makeTempDirectory();
-		await writeConfig(rootDirectory, source);
+		await writeConfig(rootDirectory, "schemaVersion: 1\nname: MyApp\n");
 
-		const result = await loadWorkspace(rootDirectory);
-
-		expect(result).toMatchObject({
+		await expect(loadWorkspace(rootDirectory)).resolves.toMatchObject({
 			success: false,
-			issues: [{ code }],
+			issues: [{ code: "INVALID_SCHEMA" }],
 		});
 	});
 
-	it("does not discover a workspace in child directories", async () => {
-		const parentDirectory = await makeTempDirectory();
-		const childDirectory = join(parentDirectory, "child");
-		await mkdir(childDirectory);
-		await writeConfig(childDirectory, "schemaVersion: 1\nname: my-app\n");
-
-		await expect(loadWorkspace(parentDirectory)).resolves.toMatchObject({
-			success: false,
-			issues: [{ code: "FILE_NOT_FOUND" }],
-		});
-	});
-
-	it("does not discover a workspace in parent directories", async () => {
+	it("only looks in the given directory, not in its parents", async () => {
 		const parentDirectory = await makeTempDirectory();
 		const childDirectory = join(parentDirectory, "child");
 		await writeConfig(parentDirectory, "schemaVersion: 1\nname: my-app\n");

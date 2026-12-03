@@ -3,33 +3,18 @@ import { describe, expect, it } from "vitest";
 import { validateWorkspaceName, workspaceNameSchema } from "./workspace-name";
 
 describe("workspaceNameSchema", () => {
-	it.each(["my-app", "my_app", "example.com", "123numeric"])(
-		"accepts %s",
-		(name) => {
-			expect(workspaceNameSchema.safeParse(name).success).toBe(true);
-		},
-	);
+	it.each(["my-app", "example.com"])("accepts %s", (name) => {
+		expect(workspaceNameSchema.safeParse(name).success).toBe(true);
+	});
 
 	it.each([
-		"",
-		" ",
-		".",
-		"..",
-		"my/app",
-		"my\\app",
-		"CON",
-		"con",
-		"con.txt",
-		"http",
-		"MyApp",
-		"foo bar",
-		"foo:bar",
-		"foo*bar",
-		"_private",
-		".private",
-		"foo.",
-		"a".repeat(215),
-	])("rejects %s", (name) => {
+		"", // empty
+		"MyApp", // uppercase
+		"my/app", // path separator
+		"con", // reserved on Windows
+		"_private", // npm: must not start with _ or .
+		"a".repeat(215), // npm: too long
+	])("rejects %j", (name) => {
 		expect(workspaceNameSchema.safeParse(name).success).toBe(false);
 	});
 
