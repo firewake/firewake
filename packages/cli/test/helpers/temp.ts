@@ -8,9 +8,14 @@ const directories: string[] = [];
 
 afterEach(async () => {
 	await Promise.all(
-		directories
-			.splice(0)
-			.map((directory) => rm(directory, { force: true, recursive: true })),
+		directories.splice(0).map((directory) =>
+			rm(directory, {
+				force: true,
+				maxRetries: 10,
+				recursive: true,
+				retryDelay: 100,
+			}),
+		),
 	);
 });
 

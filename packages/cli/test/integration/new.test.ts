@@ -3,19 +3,21 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { runCli } from "../helpers/cli.js";
+import { runFirewake } from "../helpers/cli.js";
 import { makeTempDirectory } from "../helpers/temp.js";
 
 describe("firewake new", () => {
 	it("creates a valid workspace", async () => {
 		const parentDirectory = await makeTempDirectory();
 
-		const result = await runCli(["new", "my-app"], parentDirectory);
+		const { error, stdout } = await runFirewake(
+			["new", "my-app"],
+			parentDirectory,
+		);
 
-		expect(result.exitCode).toBe(0);
-		expect(result.stderr).toBe("");
-		expect(result.stdout).toContain('Created workspace "my-app"');
-		expect(result.stdout).toContain("cd my-app");
+		expect(error).toBeUndefined();
+		expect(stdout).toContain('Created workspace "my-app"');
+		expect(stdout).toContain("cd my-app");
 		await expect(
 			readFile(
 				join(parentDirectory, "my-app", "firewake", "firewake.yaml"),
@@ -30,10 +32,15 @@ describe("firewake new", () => {
 		await mkdir(targetDirectory);
 		await writeFile(join(targetDirectory, "keep.txt"), "keep", "utf8");
 
-		const result = await runCli(["new", "my-app"], parentDirectory);
+		const { error } = await runFirewake(["new", "my-app"], parentDirectory);
 
-		expect(result.exitCode).toBe(2);
-		expect(`${result.stdout}${result.stderr}`).toContain("DIRECTORY_EXISTS");
+		expect(error).toMatchObject({
+			code: "DIRECTORY_EXISTS",
+			oclif: { exit: 2 },
+			suggestions: expect.arrayContaining([
+				"Choose a different workspace name.",
+			]),
+		});
 		await expect(
 			readFile(join(targetDirectory, "keep.txt"), "utf8"),
 		).resolves.toBe("keep");
@@ -42,15 +49,14 @@ describe("firewake new", () => {
 	it("rejects an invalid npm package name without creating a directory", async () => {
 		const parentDirectory = await makeTempDirectory();
 
-		const result = await runCli(["new", "MyApp"], parentDirectory);
+		const { error } = await runFirewake(["new", "MyApp"], parentDirectory);
 
-		expect(result.exitCode).toBe(2);
-		expect(`${result.stdout}${result.stderr}`).toContain("INVALID_NAME");
+		expect(error).toMatchObject({
+			code: "INVALID_NAME",
+			oclif: { exit: 2 },
+		});
 		await expect(
-			readFile(
-				join(parentDirectory, "MyApp", "firewake", "firewake.yaml"),
-				"utf8",
-			),
+			readFile(join(parentDirectory, "MyApp", "firewake", "firewake.yaml")),
 		).rejects.toMatchObject({ code: "ENOENT" });
 	});
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { runCli } from "../helpers/cli.js";
+import { runFirewake } from "../helpers/cli.js";
 import { makeTempDirectory } from "../helpers/temp.js";
 
-describe("CLI help", () => {
+describe("firewake help", () => {
 	it.each([
 		[["--help"], "COMMANDS"],
 		[["new", "--help"], "Create a new project directory"],
@@ -11,10 +11,9 @@ describe("CLI help", () => {
 	])("shows help for %o", async (args, expectedOutput) => {
 		const directory = await makeTempDirectory();
 
-		const result = await runCli(args, directory);
+		const { error, stdout } = await runFirewake(args, directory);
 
-		expect(result.exitCode).toBe(0);
-		expect(result.stderr).toBe("");
-		expect(result.stdout).toContain(expectedOutput);
+		expect(error).toBeUndefined();
+		expect(stdout).toContain(expectedOutput);
 	});
 });

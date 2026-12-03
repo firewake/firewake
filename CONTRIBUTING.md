@@ -17,7 +17,7 @@ pnpm build
 pnpm test
 ```
 
-`pnpm test` runs both Core unit tests and CLI integration tests. The integration tests invoke the built production CLI, not the development runner.
+`pnpm test` runs both Core unit tests and CLI integration tests. CLI command tests run in-process against the built `dist/` output; a few smoke tests additionally spawn the real `bin/run.js` to verify the executable wiring.
 
 ## Pull requests
 
