@@ -24,4 +24,4 @@ There is no automated test suite yet; the quality gate is lint, build, and typec
 - Preserve the workspace contract: configuration is at `firewake/firewake.yaml`, and no implicit parent-directory discovery exists.
 - Run the full local quality gate before requesting review.
 
-GitHub Actions repeats the quality gate on Linux and exercises the built CLI on Windows.
+GitHub Actions repeats the quality gate and a `node packages/cli/bin/run.js --help` start check.

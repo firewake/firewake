@@ -31,7 +31,7 @@ pnpm build
 pnpm typecheck
 ```
 
-Linux CI runs that full gate; Windows CI runs `pnpm build` and a `run.cmd --help` smoke check.
+CI runs that gate and a `node packages/cli/bin/run.js --help` start check.
 
 ## Workspace layout
 
