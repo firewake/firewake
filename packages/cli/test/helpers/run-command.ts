@@ -1,6 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { Config } from "@oclif/core";
 import { runCommand } from "@oclif/test";
 
 const packageRoot = resolve(
@@ -8,6 +9,16 @@ const packageRoot = resolve(
 	"..",
 	"..",
 );
+
+// Loading the oclif config discovers and reads every command module, which is
+// by far the most expensive part of a run (especially on Windows). Load it once
+// per test process and reuse it, the same way oclif's own tests do.
+let config: Promise<Config> | undefined;
+
+function loadConfig(): Promise<Config> {
+	config ??= Config.load(packageRoot);
+	return config;
+}
 
 /**
  * Runs a firewake command in-process against the built CLI (`dist/`).
@@ -21,7 +32,7 @@ export async function runFirewake(args: string[], cwd: string) {
 	process.chdir(cwd);
 
 	try {
-		return await runCommand(args, { root: packageRoot });
+		return await runCommand(args, await loadConfig());
 	} finally {
 		process.chdir(previousCwd);
 	}
