@@ -12,11 +12,9 @@ The repository pins pnpm via `packageManager` / `devEngines.packageManager` and 
 ```sh
 pnpm install
 pnpm lint:ci
-pnpm typecheck
 pnpm build
+pnpm typecheck
 ```
-
-There is no automated test suite yet; the quality gate is lint, build, and typecheck.
 
 ## Pull requests
 
