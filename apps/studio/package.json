@@ -1,0 +1,42 @@
+{
+	"name": "@firewake/studio",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": {
+			"types": "./runtime/listen.d.mts",
+			"default": "./runtime/listen.mjs"
+		}
+	},
+	"files": [
+		".output/public",
+		".output/server",
+		"runtime"
+	],
+	"engines": {
+		"node": ">=24.11.0 <25"
+	},
+	"scripts": {
+		"dev": "vite dev --host 127.0.0.1 --port 3000",
+		"build": "vite build",
+		"typecheck": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@firewake/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@tanstack/react-router": "1.170.46",
+		"@tanstack/react-start": "1.170.0",
+		"@types/node": "^24",
+		"@types/react": "^19.2.0",
+		"@types/react-dom": "^19.2.0",
+		"@vitejs/plugin-react": "^6.0.1",
+		"nitro": "3.0.260610-beta",
+		"react": "^19.2.0",
+		"react-dom": "^19.2.0",
+		"typescript": "^6.0.2",
+		"vite": "^8.0.0",
+		"zod": "^4"
+	}
+}

@@ -8,8 +8,17 @@ export { createWorkspace } from "./workspace/create-workspace";
 export type {
 	LoadedWorkspace,
 	LoadWorkspaceResult,
+	WorkspaceSnapshotResult,
 } from "./workspace/load-workspace";
-export { loadWorkspace } from "./workspace/load-workspace";
+export {
+	loadWorkspace,
+	readWorkspaceSnapshot,
+} from "./workspace/load-workspace";
+export {
+	type UpdateWorkspaceNameOptions,
+	type UpdateWorkspaceNameResult,
+	updateWorkspaceName,
+} from "./workspace/update-workspace";
 export {
 	type WorkspaceConfig,
 	workspaceSchema,

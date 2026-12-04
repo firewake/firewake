@@ -27,8 +27,10 @@
 	},
 	"dependencies": {
 		"@firewake/core": "workspace:*",
+		"@firewake/studio": "workspace:*",
 		"@oclif/core": "^4",
-		"@oclif/plugin-help": "^6"
+		"@oclif/plugin-help": "^6",
+		"open": "^11"
 	},
 	"devDependencies": {
 		"@types/node": "^24",

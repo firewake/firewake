@@ -6,7 +6,10 @@ import { parseYaml, type YamlResult } from "./parse-yaml";
 export async function loadYamlFile<T extends z.ZodType>(
 	filePath: string,
 	schema: T,
-): Promise<YamlResult<z.output<T>>> {
+): Promise<
+	| Extract<YamlResult<z.output<T>>, { success: false }>
+	| { success: true; data: z.output<T>; source: string }
+> {
 	let source: string;
 
 	try {
@@ -33,5 +36,6 @@ export async function loadYamlFile<T extends z.ZodType>(
 		};
 	}
 
-	return parseYaml(source, schema);
+	const parsed = parseYaml(source, schema);
+	return parsed.success ? { ...parsed, source } : parsed;
 }

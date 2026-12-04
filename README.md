@@ -10,28 +10,46 @@ The project is early. Expect breaking changes while `schemaVersion: 1` is establ
 | ----------------------------------- | ----------------------------------- |
 | [`@firewake/core`](./packages/core) | Library for workspace configuration |
 | [`firewake`](./packages/cli)        | Command-line interface              |
-
-## Requirements
-
-- Node.js 24 (`>=24.11.0 <25`)
-- pnpm 12.21.0
+| [`@firewake/studio`](./apps/studio) | Local browser interface             |
 
 ## Getting started
 
+You need Node.js 24 (`>=24.11.0 <25`) and the `firewake` CLI on your PATH.
+Create a workspace and open it in Studio with the following commands:
+
 ```sh
-pnpm install
-pnpm build
+firewake new mybakery
+```
+```sh
+cd mybakery
+```
+```sh
+firewake studio
 ```
 
-Run the complete local quality gate with:
+Studio opens at `http://127.0.0.1:54321`, where you can check validation and edit
+the workspace name. Studio is included with the CLI; there is nothing else to
+build or install in your project. See the [Studio README](./apps/studio/README.md)
+for options and the roadmap.
+
+## Quality checks
+
+When working on Firewake itself, use pnpm 12.21.0. From the repository root, run:
 
 ```sh
+pnpm install
+```
+```sh
 pnpm lint:ci
+```
+```sh
 pnpm build
+```
+```sh
 pnpm typecheck
 ```
 
-CI runs that gate and a `node packages/cli/bin/run.js --help` start check.
+CI runs the same checks and verifies that the built CLI starts with `--help`.
 
 ## Workspace layout
 

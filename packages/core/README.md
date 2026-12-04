@@ -11,6 +11,8 @@ Use it when you need to resolve a project’s `firewake/firewake.yaml`, check th
 - Validate config structure and required fields
 - Typed workspace result for successful loads
 - Clear issue list when the file is missing, unreadable, or invalid
+- Read a workspace with `readWorkspaceSnapshot` and pass its revision to
+  `updateWorkspaceName` to save a new name without renaming the directory.
 
 ## Workspace contract
 
@@ -21,7 +23,7 @@ The workspace configuration path is always `<workspace-root>/firewake/firewake.y
 
 ## Install
 
-This package is private to the monorepo for now (`workspace:*` from the CLI). Public publish is not set up yet.
+The CLI and Studio use this package via `workspace:*`. It is not published to npm.
 
 ## Development
 
@@ -29,5 +31,7 @@ From the repository root:
 
 ```sh
 pnpm --filter @firewake/core typecheck
+```
+```sh
 pnpm --filter @firewake/core build
 ```

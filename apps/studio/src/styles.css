@@ -1,0 +1,93 @@
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: #f5f7fb;
+	color: #182238;
+	font-family: system-ui, sans-serif;
+}
+
+main {
+	width: min(42rem, calc(100% - 2rem));
+	margin: clamp(2rem, 8vh, 5rem) auto;
+}
+
+h1,
+h2,
+p {
+	margin: 0 0 0.75rem;
+}
+h1 {
+	font-size: 2.5rem;
+}
+h2 {
+	font-size: 1.25rem;
+}
+
+.eyebrow {
+	color: #315eb8;
+	font-weight: 700;
+}
+
+.muted {
+	color: #505d75;
+}
+.success {
+	color: #14613b;
+}
+.error {
+	color: #a12132;
+}
+
+.panel {
+	margin-block: 1.5rem 1rem;
+	padding: clamp(1rem, 4vw, 2rem);
+	border: 1px solid #d5deec;
+	border-radius: 0.9rem;
+	background: white;
+}
+
+form {
+	margin-top: 1.5rem;
+}
+label {
+	display: block;
+	font-weight: 600;
+}
+input,
+button {
+	font: inherit;
+}
+
+input {
+	display: block;
+	width: 100%;
+	margin: 0.45rem 0;
+	padding: 0.65rem 0.8rem;
+	border: 1px solid #8490a5;
+	border-radius: 0.45rem;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.65rem;
+	margin-top: 1rem;
+}
+
+button {
+	padding: 0.6rem 0.95rem;
+	border: 0;
+	border-radius: 0.45rem;
+	background: #254ea4;
+	color: white;
+	cursor: pointer;
+}
+
+button:disabled {
+	background: #e2e8f4;
+	color: #485772;
+	cursor: default;
+}
