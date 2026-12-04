@@ -1,5 +1,6 @@
 import { readWorkspaceSnapshot, updateWorkspaceName } from "@firewake/core";
 import { getRequest } from "@tanstack/react-start/server";
+import { readWorkspaceGit } from "./workspace-git.server";
 
 function projectRoot(): string {
 	const root = process.env.FIREWAKE_STUDIO_ROOT;
@@ -16,6 +17,10 @@ export async function loadStudioWorkspace() {
 				revision: result.revision,
 			}
 		: { success: false as const, issues: result.issues };
+}
+
+export function loadStudioWorkspaceGit() {
+	return readWorkspaceGit(projectRoot());
 }
 
 export function saveStudioWorkspaceName(data: {

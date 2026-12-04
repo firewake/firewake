@@ -23,6 +23,12 @@
 			"quoteStyle": "double"
 		}
 	},
+	"overrides": [
+		{
+			"includes": ["apps/studio/**/*.css"],
+			"css": { "parser": { "tailwindDirectives": true } }
+		}
+	],
 	"assist": {
 		"enabled": true,
 		"actions": {

@@ -3,11 +3,16 @@ import { z } from "zod";
 import {
 	assertStudioWriteOrigin,
 	loadStudioWorkspace,
+	loadStudioWorkspaceGit,
 	saveStudioWorkspaceName,
 } from "./workspace.server";
 
 export const getWorkspace = createServerFn({ method: "GET" }).handler(() =>
 	loadStudioWorkspace(),
+);
+
+export const getWorkspaceGit = createServerFn({ method: "GET" }).handler(() =>
+	loadStudioWorkspaceGit(),
 );
 
 export const renameWorkspace = createServerFn({ method: "POST" })

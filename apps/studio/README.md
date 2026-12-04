@@ -1,8 +1,15 @@
 # Firewake Studio
 
-Studio is Firewake's local browser interface. It shows the workspace name,
-schema version, and validation status. Saving a new name updates
-`firewake/firewake.yaml`; it does not rename the project directory.
+Studio is Firewake's local browser interface. The read-only dashboard shows
+the project name, schema version, and validation status. To rename a project,
+open **Project**, select **Edit name**, and save. This updates
+`firewake/firewake.yaml` without renaming the project directory. The schema
+version is read-only.
+
+When Git is installed and the project directory is a repository root, the
+dashboard also shows the checked-out branch or commit and the configured
+remote. Supported remote addresses link to the repository. Use **Refresh Git
+information** to update the display; Studio does not contact the remote.
 
 ## Run Studio
 
@@ -52,24 +59,8 @@ The development server uses loopback port `3000`. TanStack Router generates
 the route tree from `src/routes/`. The production build uses the Nitro Node
 middleware preset; the Studio launcher owns the local HTTP listener.
 
-After building, install Chromium once:
-
-```sh
-pnpm exec playwright install chromium --only-shell
-```
-
-From the repository root, test the CLI and browser workflow using local
-tarballs installed outside the monorepo:
-
-```sh
-pnpm smoke:studio --packed
-```
-
-For the same check against the built checkout, run:
-
-```sh
-pnpm smoke:studio
-```
+The UI uses shadcn/ui components and Tailwind CSS v4. Styles and icons are
+bundled with Studio and do not require a CDN.
 
 ## Responsibilities
 

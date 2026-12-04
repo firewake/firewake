@@ -16,9 +16,6 @@ pnpm build
 pnpm typecheck
 ```
 
-For changes to Studio or its packaging, also run the
-[packaged Studio smoke test](./apps/studio/README.md#develop-studio).
-
 ## Pull requests
 
 - Keep a change focused.
