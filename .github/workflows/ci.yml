@@ -30,3 +30,4 @@ jobs:
       - run: pnpm build
       - run: pnpm typecheck
       - run: node packages/cli/bin/run.js --help
+      - run: node --test packages/cli/test/ux.test.mjs

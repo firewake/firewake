@@ -4,16 +4,19 @@ export interface CliIssue {
 }
 
 export function formatIssues(
-	prefix: string,
+	header: string,
 	issues: readonly CliIssue[],
+	suggestions: readonly string[] = [],
 ): string {
-	if (issues.length === 0) {
-		return prefix;
+	const lines = [header, ...issues.map(({ message }) => bullet(message))];
+
+	if (suggestions.length > 0) {
+		lines.push("Suggestions:", ...suggestions.map(bullet));
 	}
 
-	if (issues.length === 1) {
-		return `${prefix}\n${issues[0]?.message}`;
-	}
+	return lines.join("\n");
+}
 
-	return `${prefix}\n${issues.map((issue) => `  ${issue.message}`).join("\n")}`;
+function bullet(message: string): string {
+	return `  - ${message.replace(/\r?\n/g, "\n    ")}`;
 }

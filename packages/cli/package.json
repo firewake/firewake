@@ -30,7 +30,8 @@
 		"@firewake/studio": "workspace:*",
 		"@oclif/core": "^4",
 		"@oclif/plugin-help": "^6",
-		"open": "^11"
+		"open": "^11",
+		"picocolors": "1.1.1"
 	},
 	"devDependencies": {
 		"@types/node": "^24",

@@ -3,6 +3,7 @@ import { relative } from "node:path";
 import { type CreateWorkspaceIssue, createWorkspace } from "@firewake/core";
 import { Args, Command } from "@oclif/core";
 
+import { nextSteps, section, success, withSpinner } from "../util/cli-ux.js";
 import { failWithIssues, runCommandAction } from "../util/command-error.js";
 
 export default class New extends Command {
@@ -21,20 +22,21 @@ export default class New extends Command {
 	public async run(): Promise<void> {
 		const { args } = await this.parse(New);
 
-		this.log(`Creating workspace "${args.name}"…`);
+		section(this, "Create workspace");
 
-		const result = await runCommandAction(this, () =>
-			createWorkspace({
-				name: args.name,
-				parentDirectory: process.cwd(),
-			}),
+		const result = await runCommandAction(() =>
+			withSpinner(this, "Creating workspace", () =>
+				createWorkspace({
+					name: args.name,
+					parentDirectory: process.cwd(),
+				}),
+			),
 		);
 
 		if (!result.success) {
 			const suggestions = suggestionsFor(result.issues[0]);
 
 			failWithIssues(
-				this,
 				"Failed to create workspace.",
 				result.issues,
 				suggestions === undefined ? {} : { suggestions },
@@ -44,11 +46,8 @@ export default class New extends Command {
 		const { workspace } = result;
 		const root = displayPath(workspace.rootDirectory);
 
-		this.log(`Created workspace "${workspace.config.name}"`);
-		this.log("");
-		this.log("Next:");
-		this.log(`  cd ${root}`);
-		this.log("  firewake validate");
+		success(this, `Created workspace "${workspace.config.name}".`);
+		nextSteps(this, [`cd ${root}`, `${this.config.bin} validate`]);
 	}
 }
 

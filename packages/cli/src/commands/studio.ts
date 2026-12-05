@@ -1,5 +1,7 @@
 import { loadWorkspace } from "@firewake/core";
 import { Command, Flags } from "@oclif/core";
+
+import { info, section, success, warn, withSpinner } from "../util/cli-ux.js";
 import { failWithIssues, runCommandAction } from "../util/command-error.js";
 
 export default class Studio extends Command {
@@ -22,10 +24,10 @@ export default class Studio extends Command {
 
 	public async run(): Promise<void> {
 		const { flags } = await this.parse(Studio);
+		section(this, "Firewake Studio");
+
 		const projectRoot = process.cwd();
-		const workspace = await runCommandAction(this, () =>
-			loadWorkspace(projectRoot),
-		);
+		const workspace = await runCommandAction(() => loadWorkspace(projectRoot));
 		if (!workspace.success) {
 			const missing = workspace.issues.some(
 				(issue) => issue.code === "FILE_NOT_FOUND",
@@ -34,7 +36,7 @@ export default class Studio extends Command {
 				missing ||
 				workspace.issues.some((issue) => issue.code === "FILE_READ_FAILED")
 			) {
-				failWithIssues(this, "Cannot open Firewake Studio.", workspace.issues, {
+				failWithIssues("Cannot open Firewake Studio.", workspace.issues, {
 					suggestions: missing
 						? [
 								"Run this command inside a workspace, or create one with `firewake new <name>`.",
@@ -49,16 +51,19 @@ export default class Studio extends Command {
 		const stop = () => {
 			if (stopping) return;
 			stopping = true;
+			info(this, "Shutting down Studio...");
 			studio.close();
 		};
 		// Keep both handlers installed until the HTTP server has drained.
 		process.on("SIGINT", stop);
 		process.on("SIGTERM", stop);
 		try {
-			this.log(`Firewake Studio: ${studio.url}`);
+			success(this, `Studio running at ${studio.url}`);
 			if (!flags["no-open"]) {
+				info(this, "Opening browser...");
 				void this.openBrowser(studio.url);
 			}
+			info(this, "Press Ctrl+C to stop Studio.");
 			await studio.closed;
 		} finally {
 			process.removeListener("SIGINT", stop);
@@ -68,8 +73,14 @@ export default class Studio extends Command {
 
 	private async start(projectRoot: string, port: number) {
 		try {
-			const { startStudio } = await import("@firewake/studio");
-			return await startStudio({ projectRoot, port });
+			return await withSpinner(
+				this,
+				`Starting Studio on port ${port}`,
+				async () => {
+					const { startStudio } = await import("@firewake/studio");
+					return startStudio({ projectRoot, port });
+				},
+			);
 		} catch (error) {
 			if (
 				error &&
@@ -77,26 +88,59 @@ export default class Studio extends Command {
 				"code" in error &&
 				error.code === "EADDRINUSE"
 			) {
-				this.error(
-					`Studio port ${port} is already in use. Choose another port with --port.`,
+				return failWithIssues(
+					"Cannot start Firewake Studio.",
+					[
+						{
+							code: "EADDRINUSE",
+							message: `Studio port ${port} is already in use.`,
+						},
+					],
 					{
-						code: "EADDRINUSE",
+						suggestions: ["Choose another port with --port."],
 					},
 				);
 			}
-			throw error;
+
+			return failWithIssues(
+				"Cannot start Firewake Studio.",
+				[
+					{
+						code: "STUDIO_START_FAILED",
+						message:
+							error instanceof Error ? error.message : "Unexpected error.",
+					},
+				],
+				{
+					exit: 1,
+					...(error instanceof Error ? { cause: error } : {}),
+				},
+			);
 		}
 	}
 
 	private async openBrowser(url: string) {
-		const warn = () =>
-			this.warn(`Could not open a browser. Open ${url} manually.`);
+		let warned = false;
+		const warnBrowser = () => {
+			if (warned) return;
+			warned = true;
+			warn(this, `Could not open a browser. Open ${url} manually.`);
+		};
+		const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+			if (signal !== null || (code !== null && code !== 0)) warnBrowser();
+		};
 		try {
 			const { default: open } = await import("open");
 			const child = await open(url);
-			child.once("error", warn);
+			// On Windows and WSL, open() may resolve after the launcher exits.
+			if (child.exitCode !== null || child.signalCode !== null) {
+				onExit(child.exitCode, child.signalCode);
+				return;
+			}
+			child.once("error", warnBrowser);
+			child.once("exit", onExit);
 		} catch {
-			warn();
+			warnBrowser();
 		}
 	}
 }
