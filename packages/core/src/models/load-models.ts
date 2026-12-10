@@ -32,10 +32,10 @@ export interface ModelIssue {
 	path?: readonly (string | number)[];
 }
 
-export interface LoadedModel<TConfig = ModelConfig> {
+export interface LoadedModel {
 	name: string;
 	filePath: string;
-	config: TConfig;
+	config: ModelConfig;
 	revision: string;
 }
 

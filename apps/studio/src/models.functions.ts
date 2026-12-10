@@ -21,6 +21,8 @@ const attributeInputSchema = z.strictObject({
 	values: z.array(z.string()).optional(),
 });
 
+export type StudioAttributeInput = z.infer<typeof attributeInputSchema>;
+
 export const getModels = createServerFn({ method: "GET" }).handler(() =>
 	loadStudioModels(),
 );

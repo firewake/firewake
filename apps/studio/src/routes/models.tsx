@@ -106,11 +106,11 @@ function ModelsManager({
 				setCreateError(result.issues.map((issue) => issue.message).join(" "));
 				return;
 			}
+			await router.invalidate({ sync: true });
 			setNewName("");
 			setNewDescription("");
 			setSelectedName(result.model.name);
 			setStatusMessage(`Created model "${result.model.name}".`);
-			await router.invalidate({ sync: true });
 		} catch {
 			setCreateError("Could not create the model.");
 		} finally {

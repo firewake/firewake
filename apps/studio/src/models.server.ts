@@ -9,6 +9,7 @@ import {
 	setModelDescription,
 	upsertModelAttribute,
 } from "@firewake/core";
+import type { StudioAttributeInput } from "./models.functions";
 import { projectRoot } from "./workspace.server";
 
 function formatRelativeIssue(
@@ -38,15 +39,6 @@ export async function loadStudioModels() {
 		models: result.models,
 		attributeTypes: [...CORE_ATTRIBUTE_TYPES],
 	};
-}
-
-export interface StudioAttributeInput {
-	type: "string" | "number" | "boolean" | "date" | "enum" | "json";
-	required?: boolean | undefined;
-	unique?: boolean | undefined;
-	description?: string | undefined;
-	default?: string | number | boolean | undefined;
-	values?: string[] | undefined;
 }
 
 export function createStudioModel(data: {

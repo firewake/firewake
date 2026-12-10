@@ -18,10 +18,10 @@ import { Label } from "@/components/ui/label";
 import {
 	deleteModelAttribute,
 	deleteWorkspaceModel,
+	type StudioAttributeInput,
 	saveModelAttribute,
 	saveModelDescription,
 } from "@/models.functions";
-import type { StudioAttributeInput } from "@/models.server";
 import {
 	type AttributeFormInitial,
 	ModelAttributeForm,
@@ -195,6 +195,29 @@ export function ModelDetail({
 		if (ok) onDeleted(model.name);
 	}
 
+	const errorBanner = (
+		<>
+			{error && (
+				<Alert variant={needsReload ? "default" : "destructive"}>
+					<CircleAlert aria-hidden="true" />
+					<AlertDescription className="wrap-anywhere">{error}</AlertDescription>
+				</Alert>
+			)}
+			{needsReload && (
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					disabled={busy}
+					onClick={() => void reload()}
+				>
+					<RotateCw aria-hidden="true" />
+					Reload models
+				</Button>
+			)}
+		</>
+	);
+
 	return (
 		<div className="space-y-6">
 			<Card>
@@ -272,7 +295,11 @@ export function ModelDetail({
 									variant="ghost"
 									size="sm"
 									disabled={busy}
-									onClick={() => setDescEditor(undefined)}
+									onClick={() => {
+										setDescEditor(undefined);
+										setError(undefined);
+										setStale(false);
+									}}
 								>
 									Cancel
 								</Button>
@@ -308,27 +335,7 @@ export function ModelDetail({
 						</div>
 					)}
 
-					{error && (
-						<Alert variant={needsReload ? "default" : "destructive"}>
-							<CircleAlert aria-hidden="true" />
-							<AlertDescription className="wrap-anywhere">
-								{error}
-							</AlertDescription>
-						</Alert>
-					)}
-
-					{needsReload && (
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							disabled={busy}
-							onClick={() => void reload()}
-						>
-							<RotateCw aria-hidden="true" />
-							Reload models
-						</Button>
-					)}
+					{!attrEditor && errorBanner}
 				</CardContent>
 			</Card>
 
@@ -360,17 +367,24 @@ export function ModelDetail({
 				</CardHeader>
 				<CardContent className="space-y-5">
 					{attrEditor && (
-						<ModelAttributeForm
-							key={`${attrEditor.initial.mode}:${attrEditor.initial.name}`}
-							initial={attrEditor.initial}
-							attributeTypes={attributeTypes}
-							disabled={busy || needsReload}
-							busy={busy}
-							onSubmit={(attributeName, attribute) =>
-								void handleSaveAttribute(attributeName, attribute)
-							}
-							onCancel={() => setAttrEditor(undefined)}
-						/>
+						<>
+							<ModelAttributeForm
+								key={`${attrEditor.initial.mode}:${attrEditor.initial.name}`}
+								initial={attrEditor.initial}
+								attributeTypes={attributeTypes}
+								disabled={busy || needsReload}
+								busy={busy}
+								onSubmit={(attributeName, attribute) =>
+									void handleSaveAttribute(attributeName, attribute)
+								}
+								onCancel={() => {
+									setAttrEditor(undefined);
+									setError(undefined);
+									setStale(false);
+								}}
+							/>
+							{errorBanner}
+						</>
 					)}
 
 					{attributes.length === 0 ? (
