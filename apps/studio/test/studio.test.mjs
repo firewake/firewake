@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createWorkspace } from "@firewake/core";
+import { createModel, createWorkspace } from "@firewake/core";
 import { startMockRegistry } from "../../../packages/core/test/mock-registry.mjs";
 import { startStudio } from "../runtime/listen.mjs";
 
@@ -62,6 +62,13 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 	assert.equal(created.success, true, JSON.stringify(created, null, 2));
 
 	const projectRoot = join(base, "studio-demo");
+	const createdModel = await createModel({
+		rootDirectory: projectRoot,
+		name: "product",
+		description: "Store item",
+	});
+	assert.equal(createdModel.success, true);
+
 	const port = await getFreePort();
 	const studio = await startStudio({ projectRoot, port });
 
@@ -83,6 +90,12 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		const projectHtml = await projectRes.text();
 		assert.match(projectHtml, /Project type/);
 		assert.match(projectHtml, /Fake Type/);
+
+		const modelsRes = await fetch(`${studio.url}/models`);
+		assert.equal(modelsRes.status, 200);
+		const modelsHtml = await modelsRes.text();
+		assert.match(modelsHtml, /product/);
+		assert.match(modelsHtml, /Store item/);
 	} finally {
 		studio.close();
 		await studio.closed;
@@ -101,6 +114,11 @@ test("Studio surfaces malformed firewake/package.json errors on Dashboard and /p
 	writeFileSync(
 		join(projectRoot, "firewake", "package.json"),
 		"{ invalid json",
+	);
+	mkdirSync(join(projectRoot, "firewake", "models"), { recursive: true });
+	writeFileSync(
+		join(projectRoot, "firewake", "models", "product.yaml"),
+		"schemaVersion: 1\nname: wrong-name\nattributes:\n  id:\n    type: string\n",
 	);
 
 	const port = await getFreePort();
@@ -121,6 +139,13 @@ test("Studio surfaces malformed firewake/package.json errors on Dashboard and /p
 			pluginsHtml,
 			/No plugins are configured in this workspace yet\./,
 		);
+
+		const modelsRes = await fetch(`${studio.url}/models`);
+		assert.equal(modelsRes.status, 200);
+		const modelsHtml = await modelsRes.text();
+		assert.match(modelsHtml, /Model validation failed/);
+		assert.match(modelsHtml, /firewake\/models\/product\.yaml/);
+		assert.match(modelsHtml, /Reload models/);
 	} finally {
 		studio.close();
 		await studio.closed;

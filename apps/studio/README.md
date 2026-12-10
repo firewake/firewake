@@ -6,6 +6,10 @@ rename a project, open **Project**, select **Edit name**, and save. This updates
 `firewake/firewake.yaml` without renaming the project directory. The schema
 version and project type are fixed after workspace creation.
 
+Open **Models** (`/models`) to view entity models from `firewake/models/*.yaml`,
+create or delete entities, edit descriptions, and add, update, or remove core
+attributes using comment-preserving YAML updates.
+
 Open **Plugins** (`/plugins`) to inspect configured plugins, install missing
 plugins from `firewake/package.json`, add or remove integration plugins, and
 update any configured plugin (including the active project type). These actions
@@ -91,7 +95,10 @@ bundled with Studio and do not require a CDN.
 3. **Integration plugin capabilities** and activation in `firewake.yaml`.
 4. **File templates:** Handlebars templates from plugins with project-level
    overrides under `firewake/templates/<plugin-id>/`.
-5. **Models and code generation:** `firewake/models/` (entities and relations)
-   with ORM visualization in Studio, `firewake generate`, and plugin actions/hooks.
+5. **Models and code generation** _(partially implemented)_: basic entity models
+   under `firewake/models/` (YAML load, strict Zod schema + `composeModelSchema`,
+   CLI `model create`/`validate`, and Studio `/models` CRUD) are implemented;
+   relations, ORM visualization in Studio, `firewake generate`, and plugin
+   actions/hooks remain planned.
 6. **Plugin UI extensions:** Isolated custom editors served locally by Studio
    (for example via a sandboxed iframe).

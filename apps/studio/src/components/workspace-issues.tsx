@@ -6,8 +6,14 @@ import { Button } from "@/components/ui/button";
 
 export function WorkspaceIssues({
 	issues,
+	title = "Workspace validation failed",
+	hint = "Fix the YAML file locally and reload the configuration.",
+	reloadLabel = "Reload configuration",
 }: {
 	issues: ReadonlyArray<{ message: string }>;
+	title?: string;
+	hint?: string;
+	reloadLabel?: string;
 }) {
 	const router = useRouter();
 	const [loading, setLoading] = useState(false);
@@ -29,7 +35,7 @@ export function WorkspaceIssues({
 		<div className="space-y-4">
 			<Alert variant="destructive">
 				<CircleAlert aria-hidden="true" />
-				<AlertTitle>Workspace validation failed</AlertTitle>
+				<AlertTitle>{title}</AlertTitle>
 				<AlertDescription className="min-w-0 wrap-anywhere">
 					<ul className="list-disc space-y-1 pl-4">
 						{[...new Set(issues.map(({ message }) => message))].map(
@@ -38,7 +44,7 @@ export function WorkspaceIssues({
 							),
 						)}
 					</ul>
-					<p>Fix the YAML file locally and reload the configuration.</p>
+					<p>{hint}</p>
 				</AlertDescription>
 			</Alert>
 			<Button
@@ -47,7 +53,7 @@ export function WorkspaceIssues({
 				onClick={() => void reload()}
 			>
 				<RotateCw aria-hidden="true" />
-				{loading ? "Reloading…" : "Reload configuration"}
+				{loading ? "Reloading…" : reloadLabel}
 			</Button>
 			{reloadFailed && <p role="alert">Could not reload the configuration.</p>}
 		</div>

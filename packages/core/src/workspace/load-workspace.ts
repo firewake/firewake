@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 
 import { readToolingDependencies } from "../plugins/project-tooling";
 import { loadYamlFile } from "../yaml/load-yaml-file";
 import type { YamlIssue } from "../yaml/parse-yaml";
+import { yamlRevision } from "../yaml/update-yaml-file";
 
 import { type WorkspaceConfig, workspaceSchema } from "./workspace.schema";
 import { workspaceConfigPath } from "./workspace-paths";
@@ -104,5 +104,5 @@ export async function readWorkspaceSnapshot(
 }
 
 export function workspaceRevision(source: string): string {
-	return createHash("sha256").update(source).digest("hex");
+	return yamlRevision(source);
 }

@@ -84,13 +84,16 @@ A workspace always has its configuration at:
 
 ```text
 <workspace-root>/firewake/firewake.yaml
+<workspace-root>/firewake/models/<entity>.yaml   # optional entity models
 ```
+
+Create a starter entity model with `firewake model create <name>` and inspect or edit models in `firewake studio` under **Models**.
 
 When plugins are used, their npm dependencies live in `<workspace-root>/firewake/package.json`
 with a lockfile (`firewake/package-lock.json`) and a gitignored `firewake/node_modules/`.
 Collaborators restore them with `firewake install`.
 
-`firewake validate` and `loadWorkspace(directory)` validate only the directory provided. They do not search parent or child directories for a workspace configuration.
+`firewake validate` validates `firewake/firewake.yaml` and all entity models under `firewake/models/` in the directory provided. It does not search parent or child directories for a workspace configuration.
 
 ## Contributing
 

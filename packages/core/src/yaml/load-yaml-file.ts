@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { z } from "zod";
 
+import { isFsError } from "./fs-error";
 import { parseYaml, type YamlResult } from "./parse-yaml";
 
 export async function loadYamlFile<T extends z.ZodType>(
@@ -15,11 +16,7 @@ export async function loadYamlFile<T extends z.ZodType>(
 	try {
 		source = await readFile(filePath, "utf8");
 	} catch (error) {
-		const missing =
-			error !== null &&
-			typeof error === "object" &&
-			"code" in error &&
-			error.code === "ENOENT";
+		const missing = isFsError(error, "ENOENT");
 
 		return {
 			success: false,
