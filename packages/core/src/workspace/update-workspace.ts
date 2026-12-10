@@ -12,8 +12,29 @@ import { lock } from "proper-lockfile";
 import { isScalar, parseDocument, stringify } from "yaml";
 import { parseYaml, type YamlIssue } from "../yaml/parse-yaml";
 import { workspaceRevision } from "./load-workspace";
-import { workspaceSchema } from "./workspace.schema";
+import { type WorkspaceConfig, workspaceSchema } from "./workspace.schema";
 import { workspaceConfigPath } from "./workspace-paths";
+
+export type WorkspacePatchOperation =
+	| { path: readonly [string, ...string[]]; value: unknown }
+	| { path: readonly [string, ...string[]]; delete: true };
+
+export interface UpdateWorkspaceOptions {
+	rootDirectory: string;
+	patch: readonly WorkspacePatchOperation[];
+	revision: string;
+}
+
+export type UpdateWorkspaceIssue =
+	| YamlIssue
+	| {
+			code: "WORKSPACE_BUSY" | "WORKSPACE_CHANGED" | "WRITE_FAILED";
+			message: string;
+	  };
+
+export type UpdateWorkspaceResult =
+	| { success: true; config: WorkspaceConfig; revision: string }
+	| { success: false; issues: UpdateWorkspaceIssue[] };
 
 export interface UpdateWorkspaceNameOptions {
 	rootDirectory: string;
@@ -23,25 +44,16 @@ export interface UpdateWorkspaceNameOptions {
 
 export type UpdateWorkspaceNameResult =
 	| { success: true; name: string; revision: string }
-	| {
-			success: false;
-			issues: Array<
-				| YamlIssue
-				| {
-						code: "WORKSPACE_BUSY" | "WORKSPACE_CHANGED" | "WRITE_FAILED";
-						message: string;
-				  }
-			>;
-	  };
+	| { success: false; issues: UpdateWorkspaceIssue[] };
 
-export async function updateWorkspaceName({
+export async function updateWorkspace({
 	rootDirectory,
-	name,
+	patch,
 	revision,
-}: UpdateWorkspaceNameOptions): Promise<UpdateWorkspaceNameResult> {
+}: UpdateWorkspaceOptions): Promise<UpdateWorkspaceResult> {
 	try {
 		const configPath = workspaceConfigPath(await realpath(rootDirectory));
-		return await writeWorkspaceName(configPath, name, revision);
+		return await writeWorkspacePatch(configPath, patch, revision);
 	} catch (error) {
 		if (error instanceof Error && "code" in error) {
 			if (error.code === "ENOENT") return workspaceChanged();
@@ -72,7 +84,26 @@ export async function updateWorkspaceName({
 	}
 }
 
-function workspaceChanged(): UpdateWorkspaceNameResult {
+export async function updateWorkspaceName({
+	rootDirectory,
+	name,
+	revision,
+}: UpdateWorkspaceNameOptions): Promise<UpdateWorkspaceNameResult> {
+	const result = await updateWorkspace({
+		rootDirectory,
+		patch: [{ path: ["name"], value: name }],
+		revision,
+	});
+
+	if (!result.success) return result;
+	return {
+		success: true,
+		name: result.config.name,
+		revision: result.revision,
+	};
+}
+
+function workspaceChanged(): UpdateWorkspaceResult {
 	return {
 		success: false,
 		issues: [
@@ -84,11 +115,11 @@ function workspaceChanged(): UpdateWorkspaceNameResult {
 	};
 }
 
-async function writeWorkspaceName(
+async function writeWorkspacePatch(
 	configPath: string,
-	name: string,
+	patch: readonly WorkspacePatchOperation[],
 	revision: string,
-): Promise<UpdateWorkspaceNameResult> {
+): Promise<UpdateWorkspaceResult> {
 	const directory = dirname(configPath);
 	const checkFile = async () => {
 		const configDirectory = await lstat(directory);
@@ -117,14 +148,17 @@ async function writeWorkspaceName(
 
 		const current = parseYaml(source, workspaceSchema);
 		if (!current.success) return current;
-		if (current.data.name === name) return { success: true, name, revision };
+		if (patch.length === 0) {
+			return { success: true, config: current.data, revision };
+		}
 
-		const updated = replaceName(source, name);
+		const updated = applyPatch(source, patch);
+		if (updated === source) {
+			return { success: true, config: current.data, revision };
+		}
+
 		const validated = parseYaml(updated, workspaceSchema);
 		if (!validated.success) return validated;
-		if (validated.data.name !== name) {
-			throw new Error("Could not encode the project name in YAML.");
-		}
 
 		const temporary = join(directory, `.firewake-${randomUUID()}.tmp`);
 		try {
@@ -135,7 +169,11 @@ async function writeWorkspaceName(
 				return workspaceChanged();
 			if (compromised) throw compromised;
 			await rename(temporary, configPath);
-			return { success: true, name, revision: workspaceRevision(updated) };
+			return {
+				success: true,
+				config: validated.data,
+				revision: workspaceRevision(updated),
+			};
 		} finally {
 			await rm(temporary, { force: true }).catch(() => undefined);
 		}
@@ -145,31 +183,53 @@ async function writeWorkspaceName(
 	}
 }
 
-function replaceName(source: string, name: string): string {
+function applyPatch(
+	source: string,
+	patch: readonly WorkspacePatchOperation[],
+): string {
 	const document = parseDocument(source);
-	const node = document.get("name", true);
-	const version = document.directives?.yaml.version ?? "1.2";
 
-	// Replace just the value when possible, preserving all surrounding bytes.
-	if (
-		isScalar(node) &&
-		node.range &&
-		(node.type === "PLAIN" ||
-			node.type === "QUOTE_SINGLE" ||
-			node.type === "QUOTE_DOUBLE") &&
-		!name.includes("\n") &&
-		!name.includes("\r")
-	) {
-		const [start, end] = node.range;
-		const value = stringify(name, {
-			version,
-			defaultStringType: node.type,
-		}).trimEnd();
-		return source.slice(0, start) + value + source.slice(end);
+	// Fast path: single top-level string scalar update preserving surrounding bytes.
+	if (patch.length === 1) {
+		const single = patch[0];
+		if (
+			single !== undefined &&
+			!("delete" in single) &&
+			single.path.length === 1 &&
+			typeof single.value === "string" &&
+			!single.value.includes("\n") &&
+			!single.value.includes("\r")
+		) {
+			const key = single.path[0];
+			const node = document.get(key, true);
+			const version = document.directives?.yaml.version ?? "1.2";
+
+			if (
+				isScalar(node) &&
+				node.range &&
+				(node.type === "PLAIN" ||
+					node.type === "QUOTE_SINGLE" ||
+					node.type === "QUOTE_DOUBLE")
+			) {
+				if (node.value === single.value) return source;
+				const [start, end] = node.range;
+				const value = stringify(single.value, {
+					version,
+					defaultStringType: node.type,
+				}).trimEnd();
+				return source.slice(0, start) + value + source.slice(end);
+			}
+		}
 	}
 
-	// For block scalars or aliases, let the YAML library update the document.
-	document.set("name", name);
+	for (const operation of patch) {
+		if ("delete" in operation) {
+			document.deleteIn(operation.path);
+		} else {
+			document.setIn(operation.path, operation.value);
+		}
+	}
+
 	let serialized = document.toString({ lineWidth: 0 });
 	if (source.startsWith("\uFEFF")) serialized = `\uFEFF${serialized}`;
 	if (!source.endsWith("\n") && serialized.endsWith("\n"))

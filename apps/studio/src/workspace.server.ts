@@ -1,4 +1,12 @@
-import { readWorkspaceSnapshot, updateWorkspaceName } from "@firewake/core";
+import {
+	addPlugin,
+	installPlugins,
+	listPlugins,
+	readWorkspaceSnapshot,
+	removePlugin,
+	updatePlugin,
+	updateWorkspaceName,
+} from "@firewake/core";
 import { getRequest } from "@tanstack/react-start/server";
 import { readWorkspaceGit } from "./workspace-git.server";
 
@@ -9,14 +17,25 @@ function projectRoot(): string {
 }
 
 export async function loadStudioWorkspace() {
-	const result = await readWorkspaceSnapshot(projectRoot());
-	return result.success
-		? {
-				success: true as const,
-				config: result.workspace.config,
-				revision: result.revision,
-			}
-		: { success: false as const, issues: result.issues };
+	const root = projectRoot();
+	const result = await readWorkspaceSnapshot(root);
+	if (!result.success) {
+		return { success: false as const, issues: result.issues };
+	}
+
+	const pluginResult = await listPlugins(root);
+	const plugins = pluginResult.success ? pluginResult.plugins : [];
+	const needsInstall = pluginResult.success ? pluginResult.needsInstall : false;
+	const pluginIssues = pluginResult.success ? [] : pluginResult.issues;
+
+	return {
+		success: true as const,
+		config: result.workspace.config,
+		revision: result.revision,
+		plugins,
+		needsInstall,
+		pluginIssues,
+	};
 }
 
 export function loadStudioWorkspaceGit() {
@@ -28,6 +47,32 @@ export function saveStudioWorkspaceName(data: {
 	revision: string;
 }) {
 	return updateWorkspaceName({ ...data, rootDirectory: projectRoot() });
+}
+
+export function addStudioPlugin(data: { spec: string }) {
+	return addPlugin({
+		rootDirectory: projectRoot(),
+		spec: data.spec,
+	});
+}
+
+export function removeStudioPlugin(data: { plugin: string }) {
+	return removePlugin({
+		rootDirectory: projectRoot(),
+		plugin: data.plugin,
+	});
+}
+
+export function updateStudioPlugin(data: { plugin?: string; to?: string }) {
+	return updatePlugin({
+		rootDirectory: projectRoot(),
+		...(data.plugin !== undefined ? { plugin: data.plugin } : {}),
+		...(data.to !== undefined ? { to: data.to } : {}),
+	});
+}
+
+export function installStudioPlugins() {
+	return installPlugins({ rootDirectory: projectRoot() });
 }
 
 export function assertStudioWriteOrigin(): void {

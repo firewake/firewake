@@ -13,10 +13,17 @@ concurrency:
 
 jobs:
   quality:
-    name: Quality
-    runs-on: ubuntu-latest
+    name: Quality (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
+      - name: Configure Git line endings on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
@@ -29,5 +36,6 @@ jobs:
       - run: pnpm lint:ci
       - run: pnpm build
       - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm check
       - run: node packages/cli/bin/run.js --help
-      - run: node --test packages/cli/test/ux.test.mjs

@@ -17,6 +17,86 @@ export function formatIssues(
 	return lines.join("\n");
 }
 
+export function suggestionsForIssue(
+	code: string | undefined,
+): string[] | undefined {
+	switch (code) {
+		case "DIRECTORY_EXISTS":
+			return [
+				"Choose a different name or target directory.",
+				"Remove or rename the existing directory, then try again.",
+			];
+		case "INVALID_NAME":
+			return [
+				'Use a simple folder name such as "my-app".',
+				'Do not include path separators or use "." / "..".',
+			];
+		case "WRITE_FAILED":
+			return [
+				"Check that you have write permission in the target directory.",
+				"Retry the command after resolving any filesystem issues.",
+			];
+		case "FILE_NOT_FOUND":
+			return [
+				"Run this command inside a workspace, or create one with `firewake new <name>`.",
+			];
+		case "PLUGIN_NOT_FOUND":
+			return [
+				"Check that the plugin name or version is spelled correctly.",
+				"Verify your npm registry configuration and network access.",
+			];
+		case "PLUGIN_INSTALL_FAILED":
+			return [
+				"Check your network connection and npm registry settings.",
+				"Verify that the package spec is valid and accessible to npm.",
+			];
+		case "PLUGIN_INVALID":
+			return [
+				"Verify that the package is a Firewake plugin with a valid `firewake` block in package.json.",
+				"Plugin authors can validate a package with `firewake plugin check`.",
+			];
+		case "PLUGIN_INCOMPATIBLE":
+			return ["Update Firewake to a newer version that supports this plugin."];
+		case "PLUGIN_UNTRUSTED":
+			return [
+				"Review the plugin commands and run interactively to confirm, or pass `--yes`.",
+			];
+		case "PLUGIN_NOT_DECLARED":
+			return [
+				"Ensure the project-type plugin in `firewake/firewake.yaml` is declared in `firewake/package.json`.",
+			];
+		case "PLUGIN_NOT_INSTALLED":
+			return [
+				"Run `firewake install` to restore the plugins declared in `firewake/package.json`.",
+			];
+		case "PROJECT_TYPE_IMMUTABLE":
+			return [
+				"The project type is fixed when creating a workspace with `firewake new <name> <type>`.",
+				"Use `firewake plugin update` to update the active project-type plugin to a new version.",
+			];
+		case "TOOLING_BUSY":
+			return [
+				"Wait for the other Firewake CLI or Studio plugin operation to finish, then try again.",
+			];
+		case "NPM_NOT_AVAILABLE":
+			return [
+				"Install Node.js with npm and ensure `npm` is available on your PATH.",
+			];
+		case "SCAFFOLD_FAILED":
+			return [
+				"Inspect the output of the scaffold command above.",
+				"You can retry with `--no-scaffold` to create the Firewake configuration without running the plugin scaffold command.",
+			];
+		case "SCAFFOLD_DID_NOT_CREATE_DIRECTORY":
+			return [
+				"Verify the plugin's `firewake.commands.new` creates `./{{projectName}}`.",
+				"You can run `firewake new` with `--no-scaffold` to skip the scaffold command.",
+			];
+		default:
+			return undefined;
+	}
+}
+
 function bullet(message: string): string {
 	return `  - ${message.replace(/\r?\n/g, "\n    ")}`;
 }

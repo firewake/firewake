@@ -1,0 +1,214 @@
+# Authoring & Testing Firewake Plugins
+
+Firewake plugins are standard npm packages declared in a workspace's `firewake/package.json`. In Increment 1, plugins are purely declarative — Firewake never imports or executes JavaScript from a plugin package, and all plugin metadata and scaffold commands live directly inside `package.json#firewake`.
+
+## Quickstart: build & validate a plugin
+
+### 1. Scaffold the plugin package
+
+Run `firewake plugin create` outside an existing Firewake workspace:
+
+```sh
+firewake plugin create ./firewake-plugin-astro \
+  --name firewake-plugin-astro \
+  --id astro \
+  --display-name "Astro" \
+  --description "Astro project-type plugin for Firewake"
+```
+
+This generates a minimal, self-contained package:
+
+```text
+firewake-plugin-astro/
+├── package.json        # Declares the "firewake" metadata and scaffold commands
+└── README.md
+```
+
+_(For an `integration` plugin instead of a `project-type`, pass `--kind integration` — no `commands` block is required.)_
+
+### 2. Define your scaffold commands in `package.json#firewake`
+
+Project-type plugins declare their scaffold commands as structured `argv` arrays under `firewake.commands.new`:
+
+```json
+{
+	"name": "firewake-plugin-astro",
+	"version": "0.1.0",
+	"files": ["README.md"],
+	"scripts": {
+		"check": "firewake plugin check"
+	},
+	"firewake": {
+		"pluginVersion": 1,
+		"id": "astro",
+		"kind": "project-type",
+		"displayName": "Astro",
+		"description": "Astro project-type plugin for Firewake",
+		"commands": {
+			"new": {
+				"default": [
+					[
+						"npx",
+						"--yes",
+						"create-astro@latest",
+						"{{projectName}}",
+						"--template",
+						"minimal",
+						"--no-install",
+						"--no-git",
+						"--yes"
+					]
+				],
+				"pnpm": [
+					[
+						"pnpm",
+						"create",
+						"astro@latest",
+						"{{projectName}}",
+						"--template",
+						"minimal",
+						"--no-install",
+						"--no-git",
+						"--yes"
+					]
+				]
+			}
+		}
+	}
+}
+```
+
+### 3. Validate your plugin
+
+Run `firewake plugin check` inside the plugin directory (or pass its path):
+
+```sh
+cd firewake-plugin-astro
+firewake plugin check
+```
+
+`firewake plugin check` validates `package.json#firewake` against the Zod contract and dry-renders every `commands.new` variant against sample values — without running any external commands.
+
+## Testing locally with Verdaccio
+
+Firewake installs plugins strictly by npm package name or shorthand (for example `nextjs` or `@firewake/plugin-nextjs@0.1.0`), just like `create-next-app` or `astro add`. To test your plugin end-to-end before publishing to npmjs.org, run a local [Verdaccio](https://verdaccio.org/) registry:
+
+### 1. Start Verdaccio in a separate terminal
+
+```sh
+pnpm dlx verdaccio
+```
+
+_(Verdaccio 7 requires Node.js 24+. If your local shell runs Node.js 22, run `pnpm dlx verdaccio@6` instead. Avoid running `npx verdaccio` inside the Firewake repository root because `devEngines` enforces `pnpm` there.)_
+
+Verdaccio listens at `http://localhost:4873/`.
+
+### 2. Create a local user and publish your plugin
+
+Outside the Firewake repo, register a throwaway local user once:
+
+```sh
+npm adduser --registry http://localhost:4873
+```
+
+Ensure `"private": true` is not set in your plugin's `package.json`, then publish to Verdaccio:
+
+```sh
+cd ./firewake-plugin-astro
+npm publish --registry http://localhost:4873
+# Or inside a pnpm workspace:
+pnpm publish --registry http://localhost:4873 --no-git-checks
+```
+
+### 3. Point your scope (or `FIREWAKE_NPM_REGISTRY`) to Verdaccio
+
+Option A — scope mapping in `~/.npmrc` (`C:\Users\<you>\.npmrc` on Windows):
+
+```ini
+@my-org:registry=http://localhost:4873/
+```
+
+_(For testing official `@firewake/*` plugins, use `@firewake:registry=http://localhost:4873/`.)_
+
+Option B — one-off environment variable for a single test shell:
+
+```sh
+FIREWAKE_NPM_REGISTRY=http://localhost:4873 firewake new my-app --type firewake-plugin-astro --yes
+```
+
+### 4. Test real registry workflows
+
+```sh
+# Fast check without running the scaffold command
+firewake new my-app --type @my-org/firewake-plugin-astro --no-scaffold
+
+# Full scaffold check
+firewake new my-app-full --type @my-org/firewake-plugin-astro --yes
+
+# Integration workflow
+cd my-app-full
+firewake plugin add @my-org/firewake-plugin-tailwind
+firewake plugin list
+firewake studio
+firewake plugin update
+firewake plugin remove tailwind
+
+# Restore declared plugins from lockfile
+rm -rf firewake/node_modules
+firewake install
+```
+
+When finished, remove the temporary `@...:registry=http://localhost:4873/` line from `~/.npmrc`.
+
+## Publishing to npm
+
+Before running `npm publish` (or `pnpm publish`):
+
+1. Remove `"private": true` from `package.json` if present.
+2. For scoped packages (`@scope/name`), add:
+
+   ```json
+   "publishConfig": {
+     "access": "public"
+   }
+   ```
+
+3. Run `firewake plugin check`.
+4. Publish with `npm publish` (or `pnpm publish --access public`).
+
+---
+
+## Reference
+
+### Plugin kinds
+
+- `project-type`: Defines the type of a workspace (`type` in `firewake/firewake.yaml`). Selected once during `firewake new <name> <type>` and immutable afterwards (can only be updated to newer versions of the same package). Must declare `firewake.commands.new.default`.
+- `integration`: Additional plugins that can be added, updated, or removed at any time via CLI (`firewake plugin add/remove/update`) or Firewake Studio.
+
+### Contract (`package.json#firewake`)
+
+| Field           | Required               | Description                                                                                                                                          |
+| --------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pluginVersion` | Yes                    | Contract format version. Currently `1`. Newer versions fail with `PLUGIN_INCOMPATIBLE`.                                                              |
+| `id`            | Yes                    | Lowercase kebab-case identifier starting with a letter (`^[a-z][a-z0-9-]*$`).                                                                        |
+| `kind`          | Yes                    | Either `"project-type"` or `"integration"`.                                                                                                          |
+| `displayName`   | Yes                    | Human-readable display name shown in CLI and Studio.                                                                                                 |
+| `description`   | No                     | Short summary of the plugin.                                                                                                                         |
+| `commands.new`  | Yes for `project-type` | Object with `default` (required) and optional `npm`, `pnpm`, `yarn`, `bun` overrides. Each entry is an array of `argv` string arrays (`string[][]`). |
+
+Unknown keys inside `firewake` are ignored at runtime so future contract versions can add optional fields without breaking older Firewake releases.
+
+### Placeholders & security
+
+Each argument string inside `firewake.commands.new` supports strict placeholder substitution:
+
+| Placeholder                                  | Description                                                 |
+| -------------------------------------------- | ----------------------------------------------------------- |
+| `{{projectName}}` / `{{project-name}}`       | New workspace directory name (validated npm package name).  |
+| `{{projectDir}}` / `{{project-dir}}`         | Absolute path of the target project directory.              |
+| `{{packageManager}}` / `{{package-manager}}` | Selected package manager (`npm`, `pnpm`, `yarn`, or `bun`). |
+
+- Unknown placeholders fail strictly with `TEMPLATE_RENDER_ERROR`.
+- Commands are executed directly as `argv` arrays without a shell (`tinyexec`), so substituted values (including Windows backslashes or spaces) cannot split arguments or inject shell commands.
+- Plugin manifests are validated from the registry **before** `npm install` touches workspace files, and lifecycle scripts are always disabled (`--ignore-scripts`).
+- Official `@firewake/*` packages are trusted automatically; all other packages display the exact rendered commands and require interactive confirmation (or `--yes` in CI).

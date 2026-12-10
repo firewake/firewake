@@ -27,7 +27,9 @@
 	},
 	"dependencies": {
 		"@firewake/core": "workspace:*",
+		"@firewake/sdk": "workspace:*",
 		"@firewake/studio": "workspace:*",
+		"@inquirer/prompts": "^8.0.0",
 		"@oclif/core": "^4",
 		"@oclif/plugin-help": "^6",
 		"open": "^11",
@@ -47,10 +49,16 @@
 		"plugins": [
 			"@oclif/plugin-help"
 		],
-		"topicSeparator": " "
+		"topicSeparator": " ",
+		"topics": {
+			"plugin": {
+				"description": "Manage workspace plugins and author Firewake plugins"
+			}
+		}
 	},
 	"scripts": {
 		"build": "shx rm -rf dist && tsc -p tsconfig.build.json",
-		"typecheck": "tsc -p tsconfig.json --noEmit"
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"test": "node --test test/*.test.mjs"
 	}
 }

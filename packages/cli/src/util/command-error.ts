@@ -1,7 +1,11 @@
 import { Errors, getLogger, settings, ux } from "@oclif/core";
 
 import { errorPrefix } from "./cli-ux.js";
-import { type CliIssue, formatIssues } from "./format-issues.js";
+import {
+	type CliIssue,
+	formatIssues,
+	suggestionsForIssue,
+} from "./format-issues.js";
 
 const unexpectedErrorMessage =
 	"Unexpected error. Rerun with DEBUG=* for details.";
@@ -31,9 +35,11 @@ export function failWithIssues(
 	} = {},
 ): never {
 	const primary = issues[0];
+	const suggestions = options.suggestions ?? suggestionsForIssue(primary?.code);
 
-	return fail(formatIssues(prefix, issues, options.suggestions), {
+	return fail(formatIssues(prefix, issues, suggestions), {
 		...options,
+		...(suggestions === undefined ? {} : { suggestions }),
 		...(primary?.code === undefined ? {} : { code: primary.code }),
 	});
 }

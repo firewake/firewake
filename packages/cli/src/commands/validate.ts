@@ -18,19 +18,16 @@ export default class Validate extends Command {
 		);
 
 		if (!result.success) {
-			failWithIssues(
-				"Workspace validation failed.",
-				result.issues,
-				result.issues[0]?.code === "FILE_NOT_FOUND"
-					? {
-							suggestions: [
-								"Run this command inside a workspace, or create one with `firewake new <name>`.",
-							],
-						}
-					: {},
-			);
+			failWithIssues("Workspace validation failed.", result.issues);
 		}
 
-		success(this, `Workspace "${result.workspace.config.name}" is valid.`);
+		const typeSuffix =
+			result.workspace.config.type !== undefined
+				? ` (type: ${result.workspace.config.type})`
+				: "";
+		success(
+			this,
+			`Workspace "${result.workspace.config.name}" is valid${typeSuffix}.`,
+		);
 	}
 }

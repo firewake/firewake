@@ -1,0 +1,67 @@
+{
+	"name": "@firewake/plugin-nextjs",
+	"version": "0.1.0",
+	"description": "Next.js App Router project-type plugin for Firewake.",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/firewake/firewake.git",
+		"directory": "plugins/nextjs"
+	},
+	"bugs": {
+		"url": "https://github.com/firewake/firewake/issues"
+	},
+	"homepage": "https://github.com/firewake/firewake#readme",
+	"files": [
+		"README.md",
+		"LICENSE"
+	],
+	"scripts": {
+		"check": "firewake plugin check"
+	},
+	"devDependencies": {
+		"firewake": "workspace:*"
+	},
+	"firewake": {
+		"pluginVersion": 1,
+		"id": "nextjs",
+		"kind": "project-type",
+		"displayName": "Next.js",
+		"description": "Next.js App Router project",
+		"commands": {
+			"new": {
+				"default": [
+					[
+						"npx",
+						"--yes",
+						"create-next-app@15",
+						"{{projectName}}",
+						"--ts",
+						"--eslint",
+						"--app",
+						"--src-dir",
+						"--use-npm",
+						"--yes"
+					]
+				],
+				"pnpm": [
+					[
+						"pnpm",
+						"create",
+						"next-app@15",
+						"{{projectName}}",
+						"--ts",
+						"--eslint",
+						"--app",
+						"--src-dir",
+						"--use-pnpm",
+						"--yes"
+					]
+				]
+			}
+		}
+	}
+}
