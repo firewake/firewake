@@ -2,34 +2,21 @@ import { z } from "zod";
 
 import { attributeNameSchema, entityNameSchema } from "./model-name";
 
-export const CORE_SCALAR_ATTRIBUTE_TYPES = [
+export const CORE_ATTRIBUTE_TYPES = [
 	"string",
 	"number",
 	"boolean",
 	"date",
+	"enum",
 	"json",
 ] as const;
 
-export const CORE_ATTRIBUTE_TYPES = [
-	...CORE_SCALAR_ATTRIBUTE_TYPES,
-	"enum",
-] as const;
-
-export type CoreScalarAttributeType =
-	(typeof CORE_SCALAR_ATTRIBUTE_TYPES)[number];
 export type CoreAttributeType = (typeof CORE_ATTRIBUTE_TYPES)[number];
-
-export const attributeDefaultSchema = z.union([
-	z.string(),
-	z.number(),
-	z.boolean(),
-]);
 
 export const coreBaseAttributeShape = {
 	required: z.boolean().optional(),
 	unique: z.boolean().optional(),
 	description: z.string().trim().min(1).optional(),
-	default: attributeDefaultSchema.optional(),
 } as const;
 
 const enumValuesSchema = z
@@ -49,20 +36,11 @@ const enumValuesSchema = z
 		}
 	});
 
-const coreScalarAttributeShape = {
-	type: z.enum(CORE_SCALAR_ATTRIBUTE_TYPES),
-	...coreBaseAttributeShape,
-} as const;
-
-const coreEnumAttributeShape = {
-	type: z.literal("enum"),
-	values: enumValuesSchema,
-	...coreBaseAttributeShape,
-} as const;
-
 const RESERVED_CORE_ATTRIBUTE_KEYS = new Set<string>([
-	...Object.keys(coreScalarAttributeShape),
-	...Object.keys(coreEnumAttributeShape),
+	"type",
+	"values",
+	"default",
+	...Object.keys(coreBaseAttributeShape),
 ]);
 
 export type AttributeSchemaExtension = z.ZodObject<z.ZodRawShape>;
@@ -70,7 +48,7 @@ export type AttributeSchemaExtension = z.ZodObject<z.ZodRawShape>;
 export function composeAttributeSchema(
 	extensions: readonly AttributeSchemaExtension[] = [],
 ) {
-	const mergedExtensionShape: Record<string, z.ZodType> = {};
+	const mergedExtensionShape: Record<string, z.core.$ZodType> = {};
 
 	for (const extension of extensions) {
 		for (const [key, fieldSchema] of Object.entries(extension.shape)) {
@@ -82,21 +60,62 @@ export function composeAttributeSchema(
 			if (Object.hasOwn(mergedExtensionShape, key)) {
 				throw new Error(`Duplicate attribute schema extension field "${key}".`);
 			}
-			mergedExtensionShape[key] = fieldSchema as z.ZodType;
+			mergedExtensionShape[key] = fieldSchema;
 		}
 	}
 
-	const scalarBranch = z.strictObject({
-		...coreScalarAttributeShape,
-		...mergedExtensionShape,
+	const shared = { ...coreBaseAttributeShape, ...mergedExtensionShape };
+
+	const stringLikeBranch = z.strictObject({
+		type: z.enum(["string", "date"]),
+		default: z.string().optional(),
+		...shared,
 	});
 
-	const enumBranch = z.strictObject({
-		...coreEnumAttributeShape,
-		...mergedExtensionShape,
+	const numberBranch = z.strictObject({
+		type: z.literal("number"),
+		default: z.number().optional(),
+		...shared,
 	});
 
-	return z.discriminatedUnion("type", [scalarBranch, enumBranch]);
+	const booleanBranch = z.strictObject({
+		type: z.literal("boolean"),
+		default: z.boolean().optional(),
+		...shared,
+	});
+
+	const jsonBranch = z.strictObject({
+		type: z.literal("json"),
+		...shared,
+	});
+
+	const enumBranch = z
+		.strictObject({
+			type: z.literal("enum"),
+			values: enumValuesSchema,
+			default: z.string().optional(),
+			...shared,
+		})
+		.superRefine((attribute, context) => {
+			if (
+				attribute.default !== undefined &&
+				!attribute.values.includes(attribute.default)
+			) {
+				context.addIssue({
+					code: "custom",
+					path: ["default"],
+					message: `Default value "${attribute.default}" must be one of the enum values.`,
+				});
+			}
+		});
+
+	return z.discriminatedUnion("type", [
+		stringLikeBranch,
+		numberBranch,
+		booleanBranch,
+		jsonBranch,
+		enumBranch,
+	]);
 }
 
 export function composeModelSchema(

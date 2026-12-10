@@ -22,7 +22,10 @@ import {
 	modelFilePath,
 	modelSchemaToJsonSchema,
 	readModelSnapshot,
+	removeModelAttribute,
+	setModelDescription,
 	updateModel,
+	upsertModelAttribute,
 } from "../dist/index.mjs";
 
 function tempDir(t) {
@@ -314,4 +317,117 @@ test("loadModels detects filename stem mismatch and supports schema extensions",
 	});
 	assert.equal(withExt.success, true);
 	assert.equal(withExt.models[0]?.config.attributes.id?.dbColumn, "product_id");
+});
+
+test("coreModelSchema enforces type-matched defaults", () => {
+	// Number attribute with string default is rejected
+	assert.equal(
+		coreModelSchema.safeParse({
+			schemaVersion: 1,
+			name: "product",
+			attributes: { count: { type: "number", default: "not-a-number" } },
+		}).success,
+		false,
+	);
+
+	// Boolean attribute with number default is rejected
+	assert.equal(
+		coreModelSchema.safeParse({
+			schemaVersion: 1,
+			name: "product",
+			attributes: { active: { type: "boolean", default: 1 } },
+		}).success,
+		false,
+	);
+
+	// Enum default must be one of values
+	assert.equal(
+		coreModelSchema.safeParse({
+			schemaVersion: 1,
+			name: "product",
+			attributes: {
+				status: {
+					type: "enum",
+					values: ["draft", "published"],
+					default: "archived",
+				},
+			},
+		}).success,
+		false,
+	);
+
+	// JSON attribute does not accept scalar default
+	assert.equal(
+		coreModelSchema.safeParse({
+			schemaVersion: 1,
+			name: "product",
+			attributes: { meta: { type: "json", default: "foo" } },
+		}).success,
+		false,
+	);
+});
+
+test("upsertModelAttribute preserves inline comments and plugin extension keys", async (t) => {
+	const root = await createTestWorkspace(t);
+	const modelsDir = join(root, "firewake", "models");
+	mkdirSync(modelsDir, { recursive: true });
+
+	const filePath = modelFilePath(root, "product");
+	writeFileSync(
+		filePath,
+		[
+			"schemaVersion: 1",
+			"name: product",
+			"attributes:",
+			"  id:",
+			"    # Primary identifier",
+			"    type: string",
+			"    required: true",
+			"    dbColumn: product_id",
+			"",
+		].join("\n"),
+		"utf8",
+	);
+
+	const extensions = [z.object({ dbColumn: z.string().optional() })];
+	const initial = await readModelSnapshot(root, "product", { extensions });
+	assert.equal(initial.success, true);
+
+	const updated = await upsertModelAttribute({
+		rootDirectory: root,
+		name: "product",
+		attributeName: "id",
+		attribute: {
+			type: "string",
+			required: true,
+			unique: true,
+			description: "Primary key",
+		},
+		revision: initial.model.revision,
+		extensions,
+	});
+	assert.equal(updated.success, true);
+	assert.equal(updated.model.config.attributes.id?.dbColumn, "product_id");
+	assert.equal(updated.model.config.attributes.id?.description, "Primary key");
+	assert.match(readFileSync(filePath, "utf8"), /# Primary identifier/);
+
+	const withDesc = await setModelDescription({
+		rootDirectory: root,
+		name: "product",
+		description: "Store catalog item",
+		revision: updated.model.revision,
+		extensions,
+	});
+	assert.equal(withDesc.success, true);
+	assert.equal(withDesc.model.config.description, "Store catalog item");
+
+	const removed = await removeModelAttribute({
+		rootDirectory: root,
+		name: "product",
+		attributeName: "id",
+		revision: withDesc.model.revision,
+		extensions,
+	});
+	assert.equal(removed.success, true);
+	assert.deepEqual(removed.model.config.attributes, {});
 });

@@ -2,6 +2,7 @@ import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 
+import { isFsError } from "../yaml/fs-error";
 import { loadYamlFile } from "../yaml/load-yaml-file";
 import type { YamlIssue } from "../yaml/parse-yaml";
 import { yamlRevision } from "../yaml/update-yaml-file";
@@ -31,10 +32,10 @@ export interface ModelIssue {
 	path?: readonly (string | number)[];
 }
 
-export interface LoadedModel {
+export interface LoadedModel<TConfig = ModelConfig> {
 	name: string;
 	filePath: string;
-	config: ModelConfig;
+	config: TConfig;
 	revision: string;
 }
 
@@ -67,15 +68,6 @@ export type ModelSnapshotResult =
 			issues: ModelIssue[];
 	  };
 
-function hasErrorCode(error: unknown, code: string): boolean {
-	return (
-		error !== null &&
-		typeof error === "object" &&
-		"code" in error &&
-		error.code === code
-	);
-}
-
 function getModelSchema(options?: LoadModelsOptions) {
 	return options?.extensions && options.extensions.length > 0
 		? composeModelSchema(options.extensions)
@@ -85,9 +77,8 @@ function getModelSchema(options?: LoadModelsOptions) {
 async function loadSingleModelFile(
 	filePath: string,
 	expectedName: string,
-	options?: LoadModelsOptions,
+	schema: ReturnType<typeof composeModelSchema>,
 ): Promise<ModelSnapshotResult> {
-	const schema = getModelSchema(options);
 	const loaded = await loadYamlFile(filePath, schema);
 	if (!loaded.success) {
 		return {
@@ -97,7 +88,7 @@ async function loadSingleModelFile(
 		};
 	}
 
-	const config = loaded.data as ModelConfig;
+	const config = loaded.data;
 	if (config.name !== expectedName) {
 		return {
 			success: false,
@@ -144,7 +135,7 @@ export async function readModelSnapshot(
 		};
 	}
 
-	return loadSingleModelFile(filePath, name, options);
+	return loadSingleModelFile(filePath, name, getModelSchema(options));
 }
 
 export async function readModelsSnapshot(
@@ -158,7 +149,7 @@ export async function readModelsSnapshot(
 	try {
 		entries = await readdir(modelsDirectory, { withFileTypes: true });
 	} catch (error) {
-		if (hasErrorCode(error, "ENOENT")) {
+		if (isFsError(error, "ENOENT")) {
 			return {
 				success: true,
 				modelsDirectory,
@@ -171,11 +162,11 @@ export async function readModelsSnapshot(
 			modelsDirectory,
 			issues: [
 				{
-					code: hasErrorCode(error, "ENOTDIR")
+					code: isFsError(error, "ENOTDIR")
 						? "MODELS_DIR_INVALID"
 						: "FILE_READ_FAILED",
 					filePath: modelsDirectory,
-					message: hasErrorCode(error, "ENOTDIR")
+					message: isFsError(error, "ENOTDIR")
 						? `Models path is not a directory: ${modelsDirectory}`
 						: error instanceof Error
 							? error.message
@@ -185,11 +176,10 @@ export async function readModelsSnapshot(
 		};
 	}
 
+	const schema = getModelSchema(options);
 	const yamlEntries = entries
 		.filter(
-			(entry) =>
-				(entry.isFile() || entry.isSymbolicLink()) &&
-				entry.name.endsWith(MODEL_FILE_EXTENSION),
+			(entry) => entry.isFile() && entry.name.endsWith(MODEL_FILE_EXTENSION),
 		)
 		.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -199,7 +189,7 @@ export async function readModelsSnapshot(
 	for (const entry of yamlEntries) {
 		const filePath = join(modelsDirectory, entry.name);
 		const stem = basename(entry.name, MODEL_FILE_EXTENSION);
-		const result = await loadSingleModelFile(filePath, stem, options);
+		const result = await loadSingleModelFile(filePath, stem, schema);
 		if (result.success) {
 			models.push(result.model);
 		} else {

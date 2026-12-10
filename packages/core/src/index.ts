@@ -37,11 +37,8 @@ export {
 } from "./models/load-models";
 export {
 	type AttributeSchemaExtension,
-	attributeDefaultSchema,
 	CORE_ATTRIBUTE_TYPES,
-	CORE_SCALAR_ATTRIBUTE_TYPES,
 	type CoreAttributeType,
-	type CoreScalarAttributeType,
 	composeAttributeSchema,
 	composeModelSchema,
 	coreAttributeSchema,
@@ -68,10 +65,16 @@ export {
 } from "./models/model-paths";
 export {
 	type ModelPatchOperation,
+	type RemoveModelAttributeOptions,
+	removeModelAttribute,
+	type SetModelDescriptionOptions,
+	setModelDescription,
 	type UpdateModelIssue,
 	type UpdateModelOptions,
 	type UpdateModelResult,
+	type UpsertModelAttributeOptions,
 	updateModel,
+	upsertModelAttribute,
 } from "./models/update-model";
 export {
 	type AddPluginOptions,

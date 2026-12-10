@@ -1,4 +1,3 @@
-import { realpath } from "node:fs/promises";
 import type { YamlIssue } from "../yaml/parse-yaml";
 import {
 	type UpdateYamlFileIssue,
@@ -18,10 +17,8 @@ export interface UpdateWorkspaceOptions {
 
 export type UpdateWorkspaceIssue =
 	| YamlIssue
-	| {
-			code: "WORKSPACE_BUSY" | "WORKSPACE_CHANGED" | "WRITE_FAILED";
-			message: string;
-	  };
+	| { code: "WORKSPACE_CHANGED"; message: string }
+	| { code: "WRITE_FAILED"; message: string };
 
 export type UpdateWorkspaceResult =
 	| { success: true; config: WorkspaceConfig; revision: string }
@@ -38,13 +35,9 @@ export type UpdateWorkspaceNameResult =
 	| { success: false; issues: UpdateWorkspaceIssue[] };
 
 function mapWorkspaceIssue(issue: UpdateYamlFileIssue): UpdateWorkspaceIssue {
-	if (issue.code === "FILE_BUSY") {
-		return { code: "WORKSPACE_BUSY", message: issue.message };
-	}
-	if (issue.code === "FILE_CHANGED") {
-		return { code: "WORKSPACE_CHANGED", message: issue.message };
-	}
-	return issue;
+	return issue.code === "FILE_CHANGED"
+		? { code: "WORKSPACE_CHANGED", message: issue.message }
+		: issue;
 }
 
 export async function updateWorkspace({
@@ -52,42 +45,12 @@ export async function updateWorkspace({
 	patch,
 	revision,
 }: UpdateWorkspaceOptions): Promise<UpdateWorkspaceResult> {
-	let configPath: string;
-	try {
-		configPath = workspaceConfigPath(await realpath(rootDirectory));
-	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-			return {
-				success: false,
-				issues: [
-					{
-						code: "WORKSPACE_CHANGED",
-						message: "The workspace file changed. Reload it before saving.",
-					},
-				],
-			};
-		}
-		return {
-			success: false,
-			issues: [
-				{
-					code: "WRITE_FAILED",
-					message:
-						error instanceof Error
-							? error.message
-							: "Could not save workspace.",
-				},
-			],
-		};
-	}
-
 	const result = await updateYamlFile({
-		filePath: configPath,
+		filePath: workspaceConfigPath(rootDirectory),
 		schema: workspaceSchema,
 		patch,
 		revision,
 		changedMessage: "The workspace file changed. Reload it before saving.",
-		busyMessage: "Another Firewake process is saving. Try again.",
 	});
 
 	if (!result.success) {

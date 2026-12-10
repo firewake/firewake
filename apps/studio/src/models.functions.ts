@@ -4,23 +4,22 @@ import {
 	createStudioModel,
 	deleteStudioModel,
 	loadStudioModels,
-	updateStudioModel,
+	removeStudioModelAttribute,
+	saveStudioModelAttribute,
+	saveStudioModelDescription,
 } from "./models.server";
 import { assertStudioWriteOrigin } from "./workspace.server";
 
 const revisionSchema = z.string().regex(/^[a-f0-9]{64}$/);
-const patchPathSchema = z.tuple([z.string()]).rest(z.string()).readonly();
 
-const modelPatchOperationSchema = z.union([
-	z.strictObject({
-		path: patchPathSchema,
-		delete: z.literal(true),
-	}),
-	z.strictObject({
-		path: patchPathSchema,
-		value: z.unknown(),
-	}),
-]);
+const attributeInputSchema = z.strictObject({
+	type: z.enum(["string", "number", "boolean", "date", "enum", "json"]),
+	required: z.boolean().optional(),
+	unique: z.boolean().optional(),
+	description: z.string().optional(),
+	default: z.union([z.string(), z.number(), z.boolean()]).optional(),
+	values: z.array(z.string()).optional(),
+});
 
 export const getModels = createServerFn({ method: "GET" }).handler(() =>
 	loadStudioModels(),
@@ -35,25 +34,47 @@ export const createWorkspaceModel = createServerFn({ method: "POST" })
 	)
 	.handler(({ data }) => {
 		assertStudioWriteOrigin();
-		return createStudioModel({
-			name: data.name,
-			...(data.description !== undefined
-				? { description: data.description }
-				: {}),
-		});
+		return createStudioModel(data);
 	});
 
-export const updateWorkspaceModel = createServerFn({ method: "POST" })
+export const saveModelDescription = createServerFn({ method: "POST" })
 	.validator(
 		z.strictObject({
 			name: z.string(),
+			description: z.string().optional(),
 			revision: revisionSchema,
-			patch: z.array(modelPatchOperationSchema),
 		}),
 	)
 	.handler(({ data }) => {
 		assertStudioWriteOrigin();
-		return updateStudioModel(data);
+		return saveStudioModelDescription(data);
+	});
+
+export const saveModelAttribute = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			name: z.string(),
+			attributeName: z.string(),
+			attribute: attributeInputSchema,
+			revision: revisionSchema,
+		}),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return saveStudioModelAttribute(data);
+	});
+
+export const deleteModelAttribute = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			name: z.string(),
+			attributeName: z.string(),
+			revision: revisionSchema,
+		}),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return removeStudioModelAttribute(data);
 	});
 
 export const deleteWorkspaceModel = createServerFn({ method: "POST" })

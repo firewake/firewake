@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { stringify } from "yaml";
 
+import { isFsError } from "../yaml/fs-error";
 import { yamlRevision } from "../yaml/update-yaml-file";
 import type { LoadedModel } from "./load-models";
 import { coreModelSchema, type ModelConfig } from "./model.schema";
@@ -36,15 +37,6 @@ export type CreateModelResult =
 			filePath: string;
 			issues: CreateModelIssue[];
 	  };
-
-function hasErrorCode(error: unknown, code: string): boolean {
-	return (
-		error !== null &&
-		typeof error === "object" &&
-		"code" in error &&
-		error.code === code
-	);
-}
 
 export async function createModel(
 	options: CreateModelOptions,
@@ -100,7 +92,7 @@ export async function createModel(
 		await mkdir(workspaceModelsDirectory(rootDirectory), { recursive: true });
 		await writeFile(filePath, serialized, { encoding: "utf8", flag: "wx" });
 	} catch (error) {
-		if (hasErrorCode(error, "EEXIST")) {
+		if (isFsError(error, "EEXIST")) {
 			return {
 				success: false,
 				filePath,
