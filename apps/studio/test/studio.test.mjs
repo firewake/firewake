@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { createWorkspace } from "@firewake/core";
+import { startMockRegistry } from "../../../packages/core/test/mock-registry.mjs";
+import { startStudio } from "../runtime/listen.mjs";
+
+function tempDir(t) {
+	const dir = mkdtempSync(join(tmpdir(), "firewake-studio-test-"));
+	t.after(() => rmSync(dir, { force: true, recursive: true }));
+	return dir;
+}
+
+function getFreePort() {
+	return new Promise((resolve, reject) => {
+		const server = createServer();
+		server.listen(0, "127.0.0.1", () => {
+			const address = server.address();
+			const port = typeof address === "object" && address ? address.port : 0;
+			server.close((error) => {
+				if (error) reject(error);
+				else resolve(port);
+			});
+		});
+		server.once("error", reject);
+	});
+}
+
+test("Studio renders Dashboard, Project, and /plugins for a typed workspace", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	await registry.publish({
+		name: "thirdparty-plugin-fake-type",
+		version: "1.0.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "fake-type",
+			kind: "project-type",
+			displayName: "Fake Type",
+			description: "Test project-type plugin",
+			commands: {
+				new: {
+					default: [[process.execPath, "-e", "process.exit(0)"]],
+				},
+			},
+		},
+	});
+
+	const created = await createWorkspace({
+		name: "studio-demo",
+		parentDirectory: base,
+		type: "thirdparty-plugin-fake-type",
+		registry: registry.url,
+		noScaffold: true,
+	});
+	assert.equal(created.success, true, JSON.stringify(created, null, 2));
+
+	const projectRoot = join(base, "studio-demo");
+	const port = await getFreePort();
+	const studio = await startStudio({ projectRoot, port });
+
+	try {
+		const homeRes = await fetch(`${studio.url}/`);
+		assert.equal(homeRes.status, 200);
+		const homeHtml = await homeRes.text();
+		assert.match(homeHtml, /studio-demo/);
+		assert.match(homeHtml, /Fake Type/);
+
+		const pluginsRes = await fetch(`${studio.url}/plugins`);
+		assert.equal(pluginsRes.status, 200);
+		const pluginsHtml = await pluginsRes.text();
+		assert.match(pluginsHtml, /thirdparty-plugin-fake-type/);
+		assert.match(pluginsHtml, /Add integration plugin/);
+
+		const projectRes = await fetch(`${studio.url}/project`);
+		assert.equal(projectRes.status, 200);
+		const projectHtml = await projectRes.text();
+		assert.match(projectHtml, /Project type/);
+		assert.match(projectHtml, /Fake Type/);
+	} finally {
+		studio.close();
+		await studio.closed;
+	}
+});
+
+test("Studio surfaces malformed firewake/package.json errors on Dashboard and /plugins", async (t) => {
+	const base = tempDir(t);
+	const created = await createWorkspace({
+		name: "broken-pkg-demo",
+		parentDirectory: base,
+	});
+	assert.equal(created.success, true);
+
+	const projectRoot = join(base, "broken-pkg-demo");
+	writeFileSync(
+		join(projectRoot, "firewake", "package.json"),
+		"{ invalid json",
+	);
+
+	const port = await getFreePort();
+	const studio = await startStudio({ projectRoot, port });
+
+	try {
+		const homeRes = await fetch(`${studio.url}/`);
+		assert.equal(homeRes.status, 200);
+		const homeHtml = await homeRes.text();
+		assert.match(homeHtml, /Invalid configuration/);
+
+		const pluginsRes = await fetch(`${studio.url}/plugins`);
+		assert.equal(pluginsRes.status, 200);
+		const pluginsHtml = await pluginsRes.text();
+		assert.match(pluginsHtml, /Plugin configuration could not be read/);
+		assert.match(pluginsHtml, /Reload/);
+		assert.doesNotMatch(
+			pluginsHtml,
+			/No plugins are configured in this workspace yet\./,
+		);
+	} finally {
+		studio.close();
+		await studio.closed;
+	}
+});

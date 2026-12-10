@@ -1,15 +1,22 @@
 # Firewake Studio
 
-Studio is Firewake's local browser interface. The read-only dashboard shows
-the project name, schema version, and validation status. To rename a project,
-open **Project**, select **Edit name**, and save. This updates
+Studio is Firewake's local browser interface. The dashboard shows the project
+name, project type, schema version, plugin count, and validation status. To
+rename a project, open **Project**, select **Edit name**, and save. This updates
 `firewake/firewake.yaml` without renaming the project directory. The schema
-version is read-only.
+version and project type are fixed after workspace creation.
+
+Open **Plugins** (`/plugins`) to inspect configured plugins, install missing
+plugins from `firewake/package.json`, add or remove integration plugins, and
+update any configured plugin (including the active project type). These actions
+use the exact same Core operations as the CLI.
 
 When Git is installed and the project directory is a repository root, the
 dashboard also shows the checked-out branch or commit and the configured
 remote. Supported remote addresses link to the repository. Use **Refresh Git
-information** to update the display; Studio does not contact the remote.
+information** to update the display; Studio does not contact the Git remote.
+Studio only contacts the npm registry when you explicitly run a plugin install,
+add, or update action on the **Plugins** page (with lifecycle scripts disabled).
 
 ## Run Studio
 
@@ -35,7 +42,7 @@ For a local checkout, run `pnpm install` and `pnpm build` from the repository
 root. Then run `node <checkout>/packages/cli/bin/run.js studio` from the
 workspace you want to open. The built CLI starts the packaged Node server and
 serves prebuilt browser assets. There is no dev server, download, or build at
-startup; the workspace itself does not need a `package.json`.
+startup; the workspace itself does not need an application `package.json`.
 
 ## Develop Studio
 
@@ -64,33 +71,27 @@ bundled with Studio and do not require a CDN.
 
 ## Responsibilities
 
-- **Core** owns workspace validation and file changes. CLI and Studio use
-  the same Core operations. A save checks the revision loaded by the UI and
-  asks the user to reload if the YAML has changed.
-- **CLI** owns the command, flags, terminal messages, and server lifecycle. It
+- **Core** owns workspace validation, YAML updates, and plugin operations. CLI
+  and Studio use the same Core operations. Saves check the revision loaded by
+  the UI, and plugin operations coordinate via a lockfile (`TOOLING_BUSY`).
+- **CLI** owns commands, flags, terminal messages, and server lifecycle. It
   passes the project root to Studio; it does not implement a separate save path.
 - **Studio** owns the UI, routes, and typed TanStack Start server functions.
-  The server validates incoming requests and calls Core; the browser does
-  not import Core runtime code or access the filesystem directly.
+  The server validates incoming requests, enforces same-origin writes, and calls
+  Core; the browser does not import Core runtime code or access the filesystem
+  directly.
 
-## Roadmap (not implemented)
+## Roadmap (incremental, not implemented yet)
 
-1. Read and edit models, visualize relations in an ORM diagram, and make the
-   same validation and generation operations available from CLI and Studio.
-   Workspace files remain the source of truth.
-2. Install project-type and integration plugins in `.firewake/tooling/`,
-   independent of the target application's language or dependencies. Commit
-   the tooling manifest and lockfile, not `node_modules`. Activate installed
-   plugins in `firewake/firewake.yaml`. A shared Core registry will resolve
-   their Node entries, schemas, actions, hooks, and templates.
-3. Render plugin fields from JSON Schema and UI metadata using JSON Forms.
-   For example, a Supabase integration can contribute a field that Core
-   validates and a migration action that both CLI and Studio call, without
-   shipping any React code.
-4. For a custom editor (such as a Supabase policy editor), the same package
-   can ship a separate browser bundle. Studio will serve its manifest, chunks,
-   and CSS locally and load the editor into a fixed UI slot using Module
-   Federation. This will not add Start routes or server functions at runtime;
-   plugin actions go through a fixed host entry and Core validates their input.
-   Before committing to the SDK, verify that a plugin installed after the
-   Studio build works offline without a rebuild, including on Windows.
+1. **Plugin fields and schemas:** Zod fields contributed by plugins, isolated
+   host process, `firewake sync`, committed JSON Schema artifact for editor
+   linting, and Ajv validation in `firewake validate`.
+2. **Schema-driven Studio forms:** Custom shadcn form renderer backed by the
+   merged JSON Schema artifact with comment-preserving YAML patch saves.
+3. **Integration plugin capabilities** and activation in `firewake.yaml`.
+4. **File templates:** Handlebars templates from plugins with project-level
+   overrides under `firewake/templates/<plugin-id>/`.
+5. **Models and code generation:** `firewake/models/` (entities and relations)
+   with ORM visualization in Studio, `firewake generate`, and plugin actions/hooks.
+6. **Plugin UI extensions:** Isolated custom editors served locally by Studio
+   (for example via a sandboxed iframe).

@@ -11,6 +11,12 @@
 		"@firewake/studio#typecheck": {
 			"dependsOn": ["build"]
 		},
+		"test": {
+			"dependsOn": ["build"]
+		},
+		"check": {
+			"dependsOn": ["^build"]
+		},
 		"lint": {},
 		"dev": {
 			"cache": false,

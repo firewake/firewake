@@ -14,7 +14,23 @@ pnpm install
 pnpm lint:ci
 pnpm build
 pnpm typecheck
+pnpm test
+pnpm check
 ```
+
+## Running the local CLI & developing plugins
+
+After `pnpm build`, you can run the built CLI directly or link it globally on your `PATH`:
+
+```sh
+# Direct invocation
+node packages/cli/bin/run.js --help
+
+# Optional: expose `firewake` globally (re-run `pnpm build` after source changes)
+pnpm --filter firewake link --global
+```
+
+Official plugins live under `plugins/` (for example `plugins/nextjs`) and are verified by `pnpm check`. To test a plugin locally against a real workspace (via a local Verdaccio registry), see [docs/plugins/authoring.md](./docs/plugins/authoring.md).
 
 ## Pull requests
 

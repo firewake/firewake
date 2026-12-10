@@ -10,6 +10,10 @@ export function isInteractive(): boolean {
 	);
 }
 
+export function canPrompt(): boolean {
+	return isInteractive() && Boolean(process.stdin.isTTY);
+}
+
 function colors() {
 	return pc.createColors(
 		isInteractive() && !("NO_COLOR" in process.env) && pc.isColorSupported,

@@ -1,6 +1,6 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { CircleAlert, Pencil, RotateCw } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Pencil, RotateCw } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,9 @@ export const Route = createFileRoute("/project")({
 function Project() {
 	const workspace = RootRoute.useLoaderData();
 	const [saved, setSaved] = useState(false);
+	const activeTypePlugin = workspace.success
+		? workspace.plugins.find((plugin) => plugin.isActiveType)
+		: undefined;
 
 	return (
 		<div className="space-y-7">
@@ -44,6 +47,12 @@ function Project() {
 				<>
 					<ProjectDetails
 						name={workspace.config.name}
+						type={workspace.config.type}
+						typeDisplayName={activeTypePlugin?.displayName}
+						typeVersion={
+							activeTypePlugin?.installedVersion ??
+							activeTypePlugin?.declaredVersion
+						}
 						revision={workspace.revision}
 						schemaVersion={workspace.config.schemaVersion}
 						setSaved={setSaved}
@@ -63,11 +72,17 @@ function Project() {
 
 function ProjectDetails({
 	name,
+	type,
+	typeDisplayName,
+	typeVersion,
 	revision,
 	schemaVersion,
 	setSaved,
 }: {
 	name: string;
+	type: string | undefined;
+	typeDisplayName: string | undefined;
+	typeVersion: string | undefined;
 	revision: string;
 	schemaVersion: number;
 	setSaved: (saved: boolean) => void;
@@ -243,6 +258,30 @@ function ProjectDetails({
 						</AlertDescription>
 					</Alert>
 				)}
+				<dl className="flex flex-wrap items-center justify-between gap-4 border-t pt-4 text-sm">
+					<dt className="text-muted-foreground">Project type</dt>
+					<dd className="flex flex-wrap items-center gap-2 wrap-anywhere">
+						{type ? (
+							<>
+								<span className="font-medium">{typeDisplayName ?? type}</span>
+								{typeDisplayName && (
+									<code className="text-xs text-muted-foreground">{type}</code>
+								)}
+								{typeVersion && <Badge variant="outline">v{typeVersion}</Badge>}
+								<Badge variant="secondary">Fixed</Badge>
+							</>
+						) : (
+							<span className="text-muted-foreground">None</span>
+						)}
+						<Link
+							to="/plugins"
+							className="inline-flex items-center gap-1 rounded-sm font-medium underline-offset-4 hover:underline"
+						>
+							Plugins
+							<ArrowUpRight className="size-3.5" aria-hidden="true" />
+						</Link>
+					</dd>
+				</dl>
 				<dl className="flex items-center justify-between gap-4 border-t pt-4 text-sm">
 					<dt className="text-muted-foreground">Schema version</dt>
 					<dd className="flex items-center gap-2">

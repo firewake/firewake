@@ -6,19 +6,24 @@ The project is early. Expect breaking changes while `schemaVersion: 1` is establ
 
 ## Packages
 
-| Package                             | Description                         |
-| ----------------------------------- | ----------------------------------- |
-| [`@firewake/core`](./packages/core) | Library for workspace configuration |
-| [`firewake`](./packages/cli)        | Command-line interface              |
-| [`@firewake/studio`](./apps/studio) | Local browser interface             |
+| Package                                       | Description                                                        |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| [`@firewake/sdk`](./packages/sdk)             | Plugin contract, command template rendering, and authoring helpers |
+| [`@firewake/core`](./packages/core)           | Library for workspace configuration and plugin operations          |
+| [`firewake`](./packages/cli)                  | Command-line interface                                             |
+| [`@firewake/studio`](./apps/studio)           | Local browser interface                                            |
+| [`@firewake/plugin-nextjs`](./plugins/nextjs) | Official Next.js project-type plugin                               |
 
 ## Getting started
 
 You need Node.js 24 (`>=24.11.0 <25`) and the `firewake` CLI on your PATH.
-Create a workspace and open it in Studio with the following commands:
+Create a workspace (optionally with a project-type plugin) and open it in Studio:
 
 ```sh
 firewake new mybakery
+```
+```sh
+firewake new mybakery nextjs
 ```
 ```sh
 cd mybakery
@@ -27,10 +32,26 @@ cd mybakery
 firewake studio
 ```
 
-Studio opens at `http://127.0.0.1:54321`, where you can check validation and edit
-the workspace name. Studio is included with the CLI; there is nothing else to
-build or install in your project. See the [Studio README](./apps/studio/README.md)
-for options and the roadmap.
+Studio opens at `http://127.0.0.1:54321`, where you can check validation, edit
+the workspace name, and manage workspace plugins. Studio is included with the CLI;
+there is nothing else to build or install in your project. See the
+[Studio README](./apps/studio/README.md) for options and the roadmap.
+
+## Developing plugins
+
+Firewake plugins are declarative npm packages (`project-type` or `integration`) whose metadata and scaffold commands live directly in `package.json#firewake`. You can scaffold and validate a plugin in seconds:
+
+```sh
+# 1. Scaffold a new plugin package (outside a workspace)
+firewake plugin create ./my-plugin --name firewake-plugin-astro --id astro
+
+# 2. Validate package.json#firewake and command placeholders without executing anything
+firewake plugin check ./my-plugin
+```
+
+To test end-to-end before publishing to npmjs.org, publish to a local Verdaccio registry (`http://localhost:4873`) and run `firewake new my-app --type firewake-plugin-astro` (or `firewake plugin add <package>` for integrations).
+
+See the full [Plugin Authoring & Local Testing Guide](./docs/plugins/authoring.md) for the complete developer workflow, command schema, local Verdaccio testing, publishing checklist, and troubleshooting.
 
 ## Quality checks
 
@@ -48,6 +69,12 @@ pnpm build
 ```sh
 pnpm typecheck
 ```
+```sh
+pnpm test
+```
+```sh
+pnpm check
+```
 
 CI runs the same checks and verifies that the built CLI starts with `--help`.
 
@@ -58,6 +85,10 @@ A workspace always has its configuration at:
 ```text
 <workspace-root>/firewake/firewake.yaml
 ```
+
+When plugins are used, their npm dependencies live in `<workspace-root>/firewake/package.json`
+with a lockfile (`firewake/package-lock.json`) and a gitignored `firewake/node_modules/`.
+Collaborators restore them with `firewake install`.
 
 `firewake validate` and `loadWorkspace(directory)` validate only the directory provided. They do not search parent or child directories for a workspace configuration.
 

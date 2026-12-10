@@ -17,6 +17,8 @@
 	"scripts": {
 		"build": "turbo run build",
 		"typecheck": "turbo run typecheck",
+		"test": "turbo run test",
+		"check": "turbo run check",
 		"lint": "biome check .",
 		"lint:ci": "biome ci .",
 		"format": "biome check --write .",

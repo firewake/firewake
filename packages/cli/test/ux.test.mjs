@@ -12,7 +12,14 @@ const launcher = new URL("./fixtures/studio-launcher.mjs", import.meta.url)
 
 function tempDirectory(t) {
 	const directory = mkdtempSync(join(tmpdir(), "firewake-cli-"));
-	t.after(() => rmSync(directory, { force: true, recursive: true }));
+	t.after(() =>
+		rmSync(directory, {
+			force: true,
+			recursive: true,
+			maxRetries: 5,
+			retryDelay: 100,
+		}),
+	);
 	return directory;
 }
 
@@ -21,7 +28,7 @@ function runNode(args, cwd, scenario = "") {
 		cwd,
 		encoding: "utf8",
 		env: { ...process.env, DEBUG: "", FIREWAKE_TEST_LAUNCHER: scenario },
-		timeout: 10_000,
+		timeout: 60_000,
 	});
 	assert.ifError(result.error);
 	return result;

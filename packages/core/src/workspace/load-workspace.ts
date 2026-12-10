@@ -1,11 +1,20 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 
+import { readToolingDependencies } from "../plugins/project-tooling";
 import { loadYamlFile } from "../yaml/load-yaml-file";
 import type { YamlIssue } from "../yaml/parse-yaml";
 
 import { type WorkspaceConfig, workspaceSchema } from "./workspace.schema";
 import { workspaceConfigPath } from "./workspace-paths";
+
+export type WorkspaceIssueCode = YamlIssue["code"] | "PLUGIN_NOT_DECLARED";
+
+export interface WorkspaceIssue {
+	code: WorkspaceIssueCode;
+	message: string;
+	path?: readonly (string | number)[];
+}
 
 export interface LoadedWorkspace {
 	rootDirectory: string;
@@ -18,7 +27,7 @@ export type LoadWorkspaceResult =
 	| {
 			success: false;
 			configPath: string;
-			issues: YamlIssue[];
+			issues: WorkspaceIssue[];
 	  };
 
 export type WorkspaceSnapshotResult =
@@ -49,6 +58,38 @@ export async function readWorkspaceSnapshot(
 			configPath,
 			issues: result.issues,
 		};
+	}
+
+	const workspaceType = result.data.type;
+	if (workspaceType !== undefined) {
+		const tooling = await readToolingDependencies(rootDirectory);
+		if (!tooling.success) {
+			return {
+				success: false,
+				configPath,
+				issues: [
+					{
+						code: "PLUGIN_NOT_DECLARED",
+						message: `Workspace type "${workspaceType}" could not be verified: ${tooling.message}`,
+						path: ["type"],
+					},
+				],
+			};
+		}
+
+		if (!Object.hasOwn(tooling.dependencies, workspaceType)) {
+			return {
+				success: false,
+				configPath,
+				issues: [
+					{
+						code: "PLUGIN_NOT_DECLARED",
+						message: `Workspace type "${workspaceType}" is not declared in firewake/package.json.`,
+						path: ["type"],
+					},
+				],
+			};
+		}
 	}
 
 	return {

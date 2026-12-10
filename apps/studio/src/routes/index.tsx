@@ -18,6 +18,10 @@ export const Route = createFileRoute("/")({
 
 function Dashboard() {
 	const workspace = RootRoute.useLoaderData();
+	const activeTypePlugin = workspace.success
+		? workspace.plugins.find((plugin) => plugin.isActiveType)
+		: undefined;
+
 	return (
 		<div className="space-y-7">
 			<header className="space-y-2">
@@ -67,15 +71,61 @@ function Dashboard() {
 								<dd className="font-medium wrap-anywhere">
 									{workspace.config.name}
 								</dd>
+								<dt className="text-muted-foreground">Project type</dt>
+								<dd className="flex flex-wrap items-center gap-2 wrap-anywhere">
+									{workspace.config.type ? (
+										<>
+											<span className="font-medium">
+												{activeTypePlugin?.displayName ?? workspace.config.type}
+											</span>
+											{activeTypePlugin?.displayName && (
+												<code className="text-xs text-muted-foreground">
+													{workspace.config.type}
+												</code>
+											)}
+											{activeTypePlugin && (
+												<Badge variant="secondary">
+													v
+													{activeTypePlugin.installedVersion ??
+														activeTypePlugin.declaredVersion}
+												</Badge>
+											)}
+										</>
+									) : (
+										<span className="text-muted-foreground">None</span>
+									)}
+								</dd>
+								<dt className="text-muted-foreground">Plugins</dt>
+								<dd className="flex flex-wrap items-center gap-2">
+									{workspace.pluginIssues.length > 0 ? (
+										<Badge variant="destructive">Invalid configuration</Badge>
+									) : (
+										<>
+											<span>{workspace.plugins.length} configured</span>
+											{workspace.needsInstall && (
+												<Badge variant="outline">Install required</Badge>
+											)}
+										</>
+									)}
+								</dd>
 							</dl>
 						)}
-						<Link
-							to="/project"
-							className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 hover:underline"
-						>
-							View project details
-							<ArrowUpRight className="size-3.5" aria-hidden="true" />
-						</Link>
+						<div className="flex flex-wrap gap-4">
+							<Link
+								to="/project"
+								className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 hover:underline"
+							>
+								View project details
+								<ArrowUpRight className="size-3.5" aria-hidden="true" />
+							</Link>
+							<Link
+								to="/plugins"
+								className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium underline-offset-4 hover:underline"
+							>
+								Manage plugins
+								<ArrowUpRight className="size-3.5" aria-hidden="true" />
+							</Link>
+						</div>
 					</CardContent>
 				</Card>
 				<WorkspaceGit />

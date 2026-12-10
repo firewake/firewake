@@ -5,7 +5,7 @@ import {
 	Outlet,
 	Scripts,
 } from "@tanstack/react-router";
-import { Flame, FolderOpen, LayoutDashboard } from "lucide-react";
+import { Blocks, Flame, FolderOpen, LayoutDashboard } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { getWorkspace } from "../workspace.functions";
@@ -39,6 +39,7 @@ export const Route = createRootRoute({
 const navigation = [
 	{ to: "/", label: "Dashboard", Icon: LayoutDashboard },
 	{ to: "/project", label: "Project", Icon: FolderOpen },
+	{ to: "/plugins", label: "Plugins", Icon: Blocks },
 ] as const;
 
 function StudioLayout() {

@@ -1,10 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
+	addStudioPlugin,
 	assertStudioWriteOrigin,
+	installStudioPlugins,
 	loadStudioWorkspace,
 	loadStudioWorkspaceGit,
+	removeStudioPlugin,
 	saveStudioWorkspaceName,
+	updateStudioPlugin,
 } from "./workspace.server";
 
 export const getWorkspace = createServerFn({ method: "GET" }).handler(() =>
@@ -26,3 +30,47 @@ export const renameWorkspace = createServerFn({ method: "POST" })
 		assertStudioWriteOrigin();
 		return saveStudioWorkspaceName(data);
 	});
+
+export const addWorkspacePlugin = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			spec: z.string().trim().min(1),
+		}),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return addStudioPlugin(data);
+	});
+
+export const removeWorkspacePlugin = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			plugin: z.string().trim().min(1),
+		}),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return removeStudioPlugin(data);
+	});
+
+export const updateWorkspacePlugin = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			plugin: z.string().trim().min(1).optional(),
+			to: z.string().trim().min(1).optional(),
+		}),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return updateStudioPlugin({
+			...(data.plugin !== undefined ? { plugin: data.plugin } : {}),
+			...(data.to !== undefined ? { to: data.to } : {}),
+		});
+	});
+
+export const installWorkspacePlugins = createServerFn({
+	method: "POST",
+}).handler(() => {
+	assertStudioWriteOrigin();
+	return installStudioPlugins();
+});

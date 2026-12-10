@@ -20,7 +20,8 @@
 	"scripts": {
 		"dev": "vite dev --host 127.0.0.1 --port 3000",
 		"build": "vite build",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"test": "node --test test/*.test.mjs"
 	},
 	"dependencies": {
 		"@firewake/core": "workspace:*"
