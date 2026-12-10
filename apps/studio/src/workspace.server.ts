@@ -10,7 +10,7 @@ import {
 import { getRequest } from "@tanstack/react-start/server";
 import { readWorkspaceGit } from "./workspace-git.server";
 
-function projectRoot(): string {
+export function projectRoot(): string {
 	const root = process.env.FIREWAKE_STUDIO_ROOT;
 	if (!root) throw new Error("FIREWAKE_STUDIO_ROOT is not set.");
 	return root;

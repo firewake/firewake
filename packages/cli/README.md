@@ -46,15 +46,24 @@ Flags:
 
 ### `firewake validate`
 
-Checks that the current directory has a valid firewake workspace configuration (`firewake/firewake.yaml`) and, if `type` is set, verifies it is declared in `firewake/package.json`.
+Checks that the current directory has a valid firewake workspace configuration (`firewake/firewake.yaml`), verifies any configured `type` is declared in `firewake/package.json`, and validates all entity models under `firewake/models/*.yaml`.
 
 ```sh
 firewake validate
 ```
 
-Exits with an error and prints issues if validation fails; prints a short success message when the workspace is valid.
+Exits with an error and prints issues if validation fails; prints a short success message including the entity model count when the workspace is valid.
 
-The command validates only `./firewake/firewake.yaml`; it does not search parent directories. Expected errors use stable issue codes such as `FILE_NOT_FOUND`, `INVALID_SCHEMA`, and `PLUGIN_NOT_DECLARED`. Unexpected runtime failures use `UNEXPECTED_ERROR`.
+The command validates only `./firewake/firewake.yaml` and `./firewake/models/*.yaml`; it does not search parent directories. Expected errors use stable issue codes such as `FILE_NOT_FOUND`, `INVALID_SCHEMA`, `NAME_MISMATCH`, and `PLUGIN_NOT_DECLARED`. Unexpected runtime failures use `UNEXPECTED_ERROR`.
+
+### `firewake model create <name>`
+
+Creates a starter entity model YAML file at `firewake/models/<name>.yaml` inside an existing workspace. Entity names must be lowercase kebab-case.
+
+```sh
+firewake model create product
+firewake model create blog-post --description "Published article"
+```
 
 ### `firewake install`
 

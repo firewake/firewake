@@ -51,6 +51,9 @@
 		],
 		"topicSeparator": " ",
 		"topics": {
+			"model": {
+				"description": "Create and manage Firewake entity models"
+			},
 			"plugin": {
 				"description": "Manage workspace plugins and author Firewake plugins"
 			}

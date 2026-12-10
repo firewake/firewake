@@ -11,6 +11,69 @@ export {
 	type TrustPromptRequest,
 } from "./commands/run";
 export {
+	type CreateModelIssue,
+	type CreateModelIssueCode,
+	type CreateModelOptions,
+	type CreateModelResult,
+	createModel,
+} from "./models/create-model";
+export {
+	type DeleteModelIssue,
+	type DeleteModelOptions,
+	type DeleteModelResult,
+	deleteModel,
+} from "./models/delete-model";
+export {
+	type LoadedModel,
+	type LoadModelsOptions,
+	type LoadModelsResult,
+	loadModels,
+	type ModelIssue,
+	type ModelIssueCode,
+	type ModelSnapshotResult,
+	type ModelsSnapshotResult,
+	readModelSnapshot,
+	readModelsSnapshot,
+} from "./models/load-models";
+export {
+	type AttributeSchemaExtension,
+	attributeDefaultSchema,
+	CORE_ATTRIBUTE_TYPES,
+	CORE_SCALAR_ATTRIBUTE_TYPES,
+	type CoreAttributeType,
+	type CoreScalarAttributeType,
+	composeAttributeSchema,
+	composeModelSchema,
+	coreAttributeSchema,
+	coreBaseAttributeShape,
+	coreModelSchema,
+	type ModelAttribute,
+	type ModelConfig,
+	modelSchemaToJsonSchema,
+} from "./models/model.schema";
+export {
+	ATTRIBUTE_NAME_PATTERN,
+	attributeNameSchema,
+	ENTITY_NAME_PATTERN,
+	type EntityNameValidationFailure,
+	type EntityNameValidationResult,
+	entityNameSchema,
+	validateEntityName,
+} from "./models/model-name";
+export {
+	MODEL_FILE_EXTENSION,
+	modelFilePath,
+	WORKSPACE_MODELS_DIR_NAME,
+	workspaceModelsDirectory,
+} from "./models/model-paths";
+export {
+	type ModelPatchOperation,
+	type UpdateModelIssue,
+	type UpdateModelOptions,
+	type UpdateModelResult,
+	updateModel,
+} from "./models/update-model";
+export {
 	type AddPluginOptions,
 	type AddPluginResult,
 	addPlugin,
@@ -92,3 +155,4 @@ export {
 } from "./workspace/workspace-paths";
 
 export type { YamlIssue, YamlResult } from "./yaml/parse-yaml";
+export type { YamlPatchOperation } from "./yaml/update-yaml-file";

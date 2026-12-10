@@ -92,6 +92,14 @@ export function suggestionsForIssue(
 				"Verify the plugin's `firewake.commands.new` creates `./{{projectName}}`.",
 				"You can run `firewake new` with `--no-scaffold` to skip the scaffold command.",
 			];
+		case "MODEL_EXISTS":
+			return [
+				"Choose a different entity name, or edit the existing YAML file under `firewake/models/`.",
+			];
+		case "NAME_MISMATCH":
+			return [
+				"Rename the file or update `name` in the model YAML so both match.",
+			];
 		default:
 			return undefined;
 	}
