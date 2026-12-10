@@ -24,6 +24,11 @@ jobs:
       - name: Configure Git line endings on Windows
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
+      - name: Exclude workspace and caches from Windows Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-MpPreference -ExclusionPath "${{ github.workspace }}", "$env:TEMP", "$env:LOCALAPPDATA\pnpm", "$env:APPDATA\npm-cache"
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
