@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@xyflow/react/dist/style.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -138,4 +139,38 @@
 	body {
 		@apply bg-background text-foreground selection:bg-brand/15 selection:text-foreground;
 	}
+}
+
+.react-flow {
+	--xy-background-color: var(--surface);
+	--xy-background-pattern-dots-color-default: color-mix(
+		in oklch,
+		var(--foreground) 14%,
+		transparent
+	);
+	--xy-edge-stroke-default: color-mix(
+		in oklch,
+		var(--foreground) 28%,
+		transparent
+	);
+	--xy-connectionline-stroke-default: var(--brand);
+	--xy-controls-button-background-color-default: var(--card);
+	--xy-controls-button-background-color-hover-default: var(--muted);
+	--xy-controls-button-color-default: var(--muted-foreground);
+	--xy-controls-button-color-hover-default: var(--foreground);
+	--xy-controls-button-border-color-default: var(--border);
+	--xy-controls-box-shadow-default: 0 1px 2px rgb(0 0 0 / 0.05);
+}
+
+.react-flow__controls {
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: 0.625rem;
+}
+
+.react-flow__handle {
+	transition:
+		background-color 150ms ease,
+		border-color 150ms ease,
+		transform 150ms ease;
 }

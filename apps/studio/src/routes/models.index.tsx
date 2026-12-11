@@ -11,6 +11,7 @@ import {
 	ArrowRight,
 	CircleAlert,
 	Database,
+	Network,
 	Plus,
 	Table2,
 	Trash2,
@@ -220,10 +221,18 @@ function ModelsList({
 					</div>
 				</div>
 
-				<Button type="button" size="sm" onClick={openCreateDialog}>
-					<Plus aria-hidden="true" />
-					New entity
-				</Button>
+				<div className="flex flex-wrap items-center gap-2">
+					<Button asChild variant="outline" size="sm">
+						<Link to="/diagram">
+							<Network aria-hidden="true" />
+							Diagram
+						</Link>
+					</Button>
+					<Button type="button" size="sm" onClick={openCreateDialog}>
+						<Plus aria-hidden="true" />
+						New entity
+					</Button>
+				</div>
 			</header>
 
 			{models.length === 0 ? (
