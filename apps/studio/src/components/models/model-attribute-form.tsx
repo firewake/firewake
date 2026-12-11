@@ -1,12 +1,11 @@
 import type { CoreAttributeType, ModelAttribute } from "@firewake/core";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { StudioAttributeInput } from "@/models.functions";
-
-const selectClassName =
-	"flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+import { selectClassName } from "./model-helpers";
 
 export interface AttributeFormInitial {
 	mode: "add" | "edit";
@@ -97,16 +96,7 @@ export function ModelAttributeForm({
 	}
 
 	return (
-		<form
-			className="space-y-4 rounded-lg border bg-muted/30 p-4"
-			onSubmit={handleSubmit}
-		>
-			<h3 className="text-sm font-medium">
-				{initial.mode === "add"
-					? "New attribute"
-					: `Edit attribute "${initial.name}"`}
-			</h3>
-
+		<form className="space-y-4" onSubmit={handleSubmit}>
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div className="space-y-1.5">
 					<Label htmlFor="attr-name">Name</Label>
@@ -116,6 +106,8 @@ export function ModelAttributeForm({
 						value={name}
 						onChange={(event) => setName(event.currentTarget.value)}
 						disabled={disabled || initial.mode === "edit"}
+						autoFocus={initial.mode === "add"}
+						className="font-mono"
 						required
 					/>
 				</div>
@@ -156,7 +148,12 @@ export function ModelAttributeForm({
 
 				{type !== "json" && (
 					<div className="space-y-1.5">
-						<Label htmlFor="attr-default">Default (optional)</Label>
+						<Label htmlFor="attr-default">
+							Default{" "}
+							<span className="font-normal text-muted-foreground">
+								(optional)
+							</span>
+						</Label>
 						{type === "boolean" ? (
 							<select
 								id="attr-default"
@@ -183,8 +180,15 @@ export function ModelAttributeForm({
 					</div>
 				)}
 
-				<div className="space-y-1.5">
-					<Label htmlFor="attr-description">Description (optional)</Label>
+				<div
+					className={`space-y-1.5 ${type === "json" ? "sm:col-span-2" : ""}`}
+				>
+					<Label htmlFor="attr-description">
+						Description{" "}
+						<span className="font-normal text-muted-foreground">
+							(optional)
+						</span>
+					</Label>
 					<Input
 						id="attr-description"
 						placeholder="What this attribute stores"
@@ -195,45 +199,73 @@ export function ModelAttributeForm({
 				</div>
 			</div>
 
-			<div className="flex flex-wrap gap-6 text-sm">
-				<label className="inline-flex items-center gap-2">
+			<div className="grid gap-2.5 sm:grid-cols-2">
+				<label
+					className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${
+						required
+							? "border-amber-500/35 bg-amber-500/6"
+							: "border-border bg-surface/50 hover:bg-muted/40"
+					} ${disabled ? "pointer-events-none opacity-50" : ""}`}
+				>
 					<input
 						type="checkbox"
 						checked={required}
 						onChange={(event) => setRequired(event.currentTarget.checked)}
 						disabled={disabled}
+						className="mt-0.5 size-4 accent-brand"
 					/>
-					Required
+					<span className="space-y-0.5">
+						<span className="block text-sm leading-none font-medium">
+							Required
+						</span>
+						<span className="block text-xs text-muted-foreground">
+							Must always have a value
+						</span>
+					</span>
 				</label>
-				<label className="inline-flex items-center gap-2">
+
+				<label
+					className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition-colors ${
+						unique
+							? "border-indigo-500/35 bg-indigo-500/6"
+							: "border-border bg-surface/50 hover:bg-muted/40"
+					} ${disabled ? "pointer-events-none opacity-50" : ""}`}
+				>
 					<input
 						type="checkbox"
 						checked={unique}
 						onChange={(event) => setUnique(event.currentTarget.checked)}
 						disabled={disabled}
+						className="mt-0.5 size-4 accent-brand"
 					/>
-					Unique
+					<span className="space-y-0.5">
+						<span className="block text-sm leading-none font-medium">
+							Unique
+						</span>
+						<span className="block text-xs text-muted-foreground">
+							No duplicate values allowed
+						</span>
+					</span>
 				</label>
 			</div>
 
-			<div className="flex flex-wrap gap-2">
-				<Button type="submit" size="sm" disabled={disabled}>
-					{busy
-						? "Saving…"
-						: initial.mode === "add"
-							? "Add attribute"
-							: "Save attribute"}
-				</Button>
+			<DialogFooter>
 				<Button
 					type="button"
 					variant="ghost"
-					size="sm"
 					disabled={busy}
 					onClick={onCancel}
 				>
 					Cancel
 				</Button>
-			</div>
+				<Button type="submit" disabled={disabled || !name.trim()}>
+					{busy
+						? "Saving…"
+						: initial.mode === "add"
+							? "Add attribute"
+							: "Save changes"}
+				</Button>
+			</DialogFooter>
 		</form>
 	);
 }

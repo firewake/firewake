@@ -1,101 +1,88 @@
 import { useServerFn } from "@tanstack/react-start";
 import { ExternalLink, GitBranch, RotateCw } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
 import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/components/ui/card";
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { getWorkspaceGit } from "@/workspace.functions";
 import type { WorkspaceGit as GitSnapshot } from "@/workspace-git.server";
 
-export function WorkspaceGit() {
+export function WorkspaceGit({
+	initialSnapshot,
+}: {
+	initialSnapshot: GitSnapshot;
+}) {
 	const readGit = useServerFn(getWorkspaceGit);
-	const [snapshot, setSnapshot] = useState<GitSnapshot>();
-	const busy = snapshot === undefined;
+	const [snapshot, setSnapshot] = useState<GitSnapshot>(initialSnapshot);
+	const [refreshing, setRefreshing] = useState(false);
 
-	const load = useCallback(async () => {
+	async function refresh() {
+		if (refreshing) return;
+		setRefreshing(true);
 		try {
 			setSnapshot(await readGit());
 		} catch {
 			setSnapshot({ state: "unavailable" });
+		} finally {
+			setRefreshing(false);
 		}
-	}, [readGit]);
-
-	useEffect(() => {
-		void load();
-	}, [load]);
+	}
 
 	return (
-		<Card className="min-w-0">
-			<CardHeader>
-				<div className="flex items-center justify-between gap-3">
-					<CardTitle className="flex items-center gap-2">
-						<GitBranch
-							className="size-4 text-muted-foreground"
-							aria-hidden="true"
-						/>
-						Version control
-					</CardTitle>
-					<Button
+		<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+			<span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+				<GitBranch className="size-3.5" aria-hidden="true" />
+				Git
+			</span>
+
+			{snapshot.state === "repository" ? (
+				<>
+					<span className="inline-flex items-center rounded-md border border-border/80 bg-surface px-2 py-0.5 font-mono text-xs font-medium text-foreground">
+						{"branch" in snapshot.head
+							? snapshot.head.branch
+							: `HEAD · ${snapshot.head.commit}`}
+					</span>
+
+					{"name" in snapshot.remote ? (
+						<Remote address={snapshot.remote.address} />
+					) : snapshot.remote.names.length > 0 ? (
+						<span className="text-xs text-muted-foreground">
+							Remotes: {snapshot.remote.names.join(", ")}
+						</span>
+					) : (
+						<span className="text-xs text-muted-foreground">
+							No remote configured
+						</span>
+					)}
+				</>
+			) : (
+				<span className="text-xs text-muted-foreground">
+					{snapshot.state === "no-repository"
+						? "No repository at project root"
+						: "Git unavailable"}
+				</span>
+			)}
+
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<button
 						type="button"
-						size="icon-sm"
-						variant="ghost"
 						aria-label="Refresh Git information"
-						title="Refresh Git information"
-						aria-disabled={busy}
-						onClick={() => {
-							if (busy) return;
-							setSnapshot(undefined);
-							void load();
-						}}
+						disabled={refreshing}
+						onClick={() => void refresh()}
+						className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
 					>
 						<RotateCw
-							className={busy ? "motion-safe:animate-spin" : undefined}
+							className={`size-3.5 ${refreshing ? "motion-safe:animate-spin" : ""}`}
 							aria-hidden="true"
 						/>
-					</Button>
-				</div>
-				<CardDescription>Local Git repository</CardDescription>
-			</CardHeader>
-			<CardContent aria-live="polite">
-				{snapshot?.state === "repository" ? (
-					<dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-3 text-sm">
-						<dt className="text-muted-foreground">Branch</dt>
-						<dd className="wrap-anywhere">
-							{"branch" in snapshot.head ? (
-								<code>{snapshot.head.branch}</code>
-							) : (
-								<>
-									Detached HEAD · <code>{snapshot.head.commit}</code>
-								</>
-							)}
-						</dd>
-						<dt className="text-muted-foreground">Repository</dt>
-						<dd className="wrap-anywhere">
-							{"name" in snapshot.remote ? (
-								<Remote address={snapshot.remote.address} />
-							) : snapshot.remote.names.length ? (
-								<>Remotes: {snapshot.remote.names.join(", ")}</>
-							) : (
-								"No remote configured"
-							)}
-						</dd>
-					</dl>
-				) : (
-					<p className="text-sm text-muted-foreground">
-						{busy
-							? "Reading Git information…"
-							: snapshot.state === "no-repository"
-								? "No Git repository at the project root."
-								: "Git information is unavailable."}
-					</p>
-				)}
-			</CardContent>
-		</Card>
+					</button>
+				</TooltipTrigger>
+				<TooltipContent side="bottom">Refresh Git information</TooltipContent>
+			</Tooltip>
+		</div>
 	);
 }
 
@@ -104,18 +91,27 @@ function Remote({
 }: {
 	address: { label: string; href?: string } | undefined;
 }) {
-	if (!address?.href) return address?.label ?? "No web address";
+	if (!address?.href) {
+		return (
+			<span className="text-xs text-muted-foreground wrap-anywhere">
+				{address?.label ?? "No web address"}
+			</span>
+		);
+	}
 
 	return (
 		<a
 			href={address.href}
 			target="_blank"
 			rel="noreferrer"
-			className="rounded-sm font-medium underline decoration-muted-foreground/50 underline-offset-4 hover:decoration-current"
+			className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-foreground/85 underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground/60"
 			aria-label={`${address.label} (opens in a new tab)`}
 		>
-			{address.label}{" "}
-			<ExternalLink className="inline size-3" aria-hidden="true" />
+			<span className="wrap-anywhere">{address.label}</span>
+			<ExternalLink
+				className="size-3 shrink-0 text-muted-foreground"
+				aria-hidden="true"
+			/>
 		</a>
 	);
 }

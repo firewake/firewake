@@ -69,6 +69,13 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 	});
 	assert.equal(createdModel.success, true);
 
+	const secondModel = await createModel({
+		rootDirectory: projectRoot,
+		name: "customer",
+		description: "Registered buyer",
+	});
+	assert.equal(secondModel.success, true);
+
 	const port = await getFreePort();
 	const studio = await startStudio({ projectRoot, port });
 
@@ -78,6 +85,8 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		const homeHtml = await homeRes.text();
 		assert.match(homeHtml, /studio-demo/);
 		assert.match(homeHtml, /Fake Type/);
+		assert.match(homeHtml, /product/);
+		assert.match(homeHtml, /customer/);
 
 		const pluginsRes = await fetch(`${studio.url}/plugins`);
 		assert.equal(pluginsRes.status, 200);
@@ -91,11 +100,26 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		assert.match(projectHtml, /Project type/);
 		assert.match(projectHtml, /Fake Type/);
 
-		const modelsRes = await fetch(`${studio.url}/models`);
-		assert.equal(modelsRes.status, 200);
-		const modelsHtml = await modelsRes.text();
-		assert.match(modelsHtml, /product/);
-		assert.match(modelsHtml, /Store item/);
+		const modelsListRes = await fetch(`${studio.url}/models`);
+		assert.equal(modelsListRes.status, 200);
+		const modelsListHtml = await modelsListRes.text();
+		assert.match(modelsListHtml, /product/);
+		assert.match(modelsListHtml, /Store item/);
+		assert.match(modelsListHtml, /customer/);
+		assert.match(modelsListHtml, /Registered buyer/);
+
+		const productDetailRes = await fetch(`${studio.url}/models/product`);
+		assert.equal(productDetailRes.status, 200);
+		const productDetailHtml = await productDetailRes.text();
+		assert.match(productDetailHtml, /product/);
+		assert.match(productDetailHtml, /Store item/);
+		assert.match(productDetailHtml, /Attributes/);
+
+		const customerDetailRes = await fetch(`${studio.url}/models/customer`);
+		assert.equal(customerDetailRes.status, 200);
+		const customerDetailHtml = await customerDetailRes.text();
+		assert.match(customerDetailHtml, /customer/);
+		assert.match(customerDetailHtml, /Registered buyer/);
 	} finally {
 		studio.close();
 		await studio.closed;

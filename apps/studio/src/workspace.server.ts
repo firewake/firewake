@@ -2,6 +2,7 @@ import {
 	addPlugin,
 	installPlugins,
 	listPlugins,
+	readModelsSnapshot,
 	readWorkspaceSnapshot,
 	removePlugin,
 	updatePlugin,
@@ -9,6 +10,12 @@ import {
 } from "@firewake/core";
 import { getRequest } from "@tanstack/react-start/server";
 import { readWorkspaceGit } from "./workspace-git.server";
+
+export interface StudioModelSummary {
+	name: string;
+	description?: string;
+	attributeCount: number;
+}
 
 export function projectRoot(): string {
 	const root = process.env.FIREWAKE_STUDIO_ROOT;
@@ -23,10 +30,25 @@ export async function loadStudioWorkspace() {
 		return { success: false as const, issues: result.issues };
 	}
 
-	const pluginResult = await listPlugins(root);
+	const [pluginResult, modelsResult] = await Promise.all([
+		listPlugins(root),
+		readModelsSnapshot(root),
+	]);
+
 	const plugins = pluginResult.success ? pluginResult.plugins : [];
 	const needsInstall = pluginResult.success ? pluginResult.needsInstall : false;
 	const pluginIssues = pluginResult.success ? [] : pluginResult.issues;
+
+	const models: StudioModelSummary[] = modelsResult.success
+		? modelsResult.models.map((model) => ({
+				name: model.name,
+				...(model.config.description
+					? { description: model.config.description }
+					: {}),
+				attributeCount: Object.keys(model.config.attributes).length,
+			}))
+		: [];
+	const hasModelIssues = !modelsResult.success;
 
 	return {
 		success: true as const,
@@ -35,6 +57,8 @@ export async function loadStudioWorkspace() {
 		plugins,
 		needsInstall,
 		pluginIssues,
+		models,
+		hasModelIssues,
 	};
 }
 
