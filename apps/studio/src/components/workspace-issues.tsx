@@ -32,11 +32,14 @@ export function WorkspaceIssues({
 	}
 
 	return (
-		<div className="space-y-4">
-			<Alert variant="destructive">
+		<div className="max-w-3xl space-y-4">
+			<Alert
+				variant="destructive"
+				className="border-destructive/30 bg-destructive/5 px-4 py-3.5"
+			>
 				<CircleAlert aria-hidden="true" />
 				<AlertTitle>{title}</AlertTitle>
-				<AlertDescription className="min-w-0 wrap-anywhere">
+				<AlertDescription className="min-w-0 space-y-2 wrap-anywhere">
 					<ul className="list-disc space-y-1 pl-4">
 						{[...new Set(issues.map(({ message }) => message))].map(
 							(message) => (
@@ -44,18 +47,28 @@ export function WorkspaceIssues({
 							),
 						)}
 					</ul>
-					<p>{hint}</p>
+					<p className="text-xs opacity-85">{hint}</p>
 				</AlertDescription>
 			</Alert>
-			<Button
-				variant="outline"
-				disabled={loading}
-				onClick={() => void reload()}
-			>
-				<RotateCw aria-hidden="true" />
-				{loading ? "Reloading…" : reloadLabel}
-			</Button>
-			{reloadFailed && <p role="alert">Could not reload the configuration.</p>}
+			<div className="flex flex-wrap items-center gap-3">
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={loading}
+					onClick={() => void reload()}
+				>
+					<RotateCw
+						className={loading ? "motion-safe:animate-spin" : undefined}
+						aria-hidden="true"
+					/>
+					{loading ? "Reloading…" : reloadLabel}
+				</Button>
+				{reloadFailed && (
+					<p role="alert" className="text-sm text-destructive">
+						Could not reload the configuration.
+					</p>
+				)}
+			</div>
 		</div>
 	);
 }
