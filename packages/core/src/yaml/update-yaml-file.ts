@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { parseDocument } from "yaml";
+import { isMap, parseDocument } from "yaml";
 import type { z } from "zod";
 
 import { isFsError } from "./fs-error";
@@ -9,7 +9,11 @@ import { parseYaml, type YamlIssue } from "./parse-yaml";
 
 export type YamlPatchOperation =
 	| { path: readonly [string, ...string[]]; value: unknown }
-	| { path: readonly [string, ...string[]]; delete: true };
+	| {
+			path: readonly [string, ...string[]];
+			delete: true;
+			pruneEmptyParent?: true;
+	  };
 
 export type UpdateYamlFileIssue =
 	| YamlIssue
@@ -158,7 +162,14 @@ export function applyYamlPatch(
 
 	for (const operation of patch) {
 		if ("delete" in operation) {
-			document.deleteIn(operation.path);
+			const deleted = document.deleteIn(operation.path);
+			if (deleted && operation.pruneEmptyParent && operation.path.length > 1) {
+				const parentPath = operation.path.slice(0, -1);
+				const parent = document.getIn(parentPath, true);
+				if (isMap(parent) && parent.items.length === 0) {
+					document.deleteIn(parentPath);
+				}
+			}
 		} else {
 			document.setIn(operation.path, operation.value);
 		}

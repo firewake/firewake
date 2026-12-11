@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
+	AlertTriangle,
 	ArrowRight,
 	CircleAlert,
 	Database,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { DeleteModelDialog } from "@/components/models/delete-model-dialog";
+import { getIncomingReferences } from "@/components/models/model-helpers";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,10 +45,12 @@ import {
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { createWorkspaceModel, deleteWorkspaceModel } from "@/models.functions";
+import type { StudioModelWarning } from "@/models.server";
 import { Route as ModelsRoute } from "./models";
 
 export interface ModelsIndexSearch {
 	new?: boolean;
+	name?: string;
 }
 
 export const Route = createFileRoute("/models/")({
@@ -55,7 +59,14 @@ export const Route = createFileRoute("/models/")({
 			search.new === true || search.new === "true" || search.new === "1"
 				? true
 				: undefined;
-		return openNew !== undefined ? { new: openNew } : {};
+		const name =
+			typeof search.name === "string" && search.name.trim().length > 0
+				? search.name.trim()
+				: undefined;
+		return {
+			...(openNew !== undefined ? { new: openNew } : {}),
+			...(name !== undefined ? { name } : {}),
+		};
 	},
 	component: ModelsListPage,
 });
@@ -64,10 +75,18 @@ function ModelsListPage() {
 	const modelsResult = ModelsRoute.useLoaderData();
 	if (!modelsResult.success) return null;
 
-	return <ModelsList models={modelsResult.models} />;
+	return (
+		<ModelsList models={modelsResult.models} warnings={modelsResult.warnings} />
+	);
 }
 
-function ModelsList({ models }: { models: readonly LoadedModel[] }) {
+function ModelsList({
+	models,
+	warnings,
+}: {
+	models: readonly LoadedModel[];
+	warnings: readonly StudioModelWarning[];
+}) {
 	const router = useRouter();
 	const navigate = useNavigate();
 	const search = Route.useSearch();
@@ -76,7 +95,7 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 	const deleteFn = useServerFn(deleteWorkspaceModel);
 
 	const [createOpen, setCreateOpen] = useState(Boolean(search.new));
-	const [newName, setNewName] = useState("");
+	const [newName, setNewName] = useState(search.name ?? "");
 	const [newDescription, setNewDescription] = useState("");
 	const [creating, setCreating] = useState(false);
 	const [createError, setCreateError] = useState<string>();
@@ -95,11 +114,11 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 	useEffect(() => {
 		if (search.new) {
 			setCreateOpen(true);
-			setNewName("");
+			setNewName(search.name ?? "");
 			setNewDescription("");
 			setCreateError(undefined);
 		}
-	}, [search.new]);
+	}, [search.new, search.name]);
 
 	function openCreateDialog() {
 		setNewName("");
@@ -113,7 +132,7 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 		setNewName("");
 		setNewDescription("");
 		setCreateError(undefined);
-		if (search.new) {
+		if (search.new || search.name) {
 			void navigate({
 				to: "/models",
 				search: {},
@@ -180,6 +199,10 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 		}
 	}
 
+	const deleteIncomingRefs = deleteTarget
+		? getIncomingReferences(models, deleteTarget.name)
+		: [];
+
 	return (
 		<div className="space-y-6">
 			<header className="flex flex-wrap items-start justify-between gap-4 border-b pb-6">
@@ -245,9 +268,10 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 					</div>
 					<Table className="min-w-[48rem] table-fixed">
 						<colgroup>
-							<col className="w-[24%]" />
-							<col className="w-[32%]" />
+							<col className="w-[22%]" />
+							<col className="w-[28%]" />
 							<col />
+							<col className="w-[12%]" />
 							<col className="w-24" />
 						</colgroup>
 						<TableHeader>
@@ -255,6 +279,7 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 								<TableHead>Entity</TableHead>
 								<TableHead>Description</TableHead>
 								<TableHead>Attributes</TableHead>
+								<TableHead>Relations</TableHead>
 								<TableHead className="text-right">Actions</TableHead>
 							</TableRow>
 						</TableHeader>
@@ -262,7 +287,7 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 							{filteredModels.length === 0 ? (
 								<TableRow className="hover:bg-transparent">
 									<TableCell
-										colSpan={4}
+										colSpan={5}
 										className="py-8 text-center text-xs text-muted-foreground"
 									>
 										No entities matching &ldquo;{searchQuery.trim()}&rdquo;.
@@ -274,6 +299,12 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 									const attrCount = attrNames.length;
 									const preview = attrNames.slice(0, 4);
 									const overflow = attrCount - preview.length;
+									const relCount = Object.keys(
+										model.config.relations ?? {},
+									).length;
+									const modelWarnings = warnings.filter(
+										(warning) => warning.modelName === model.name,
+									);
 
 									return (
 										<TableRow key={model.name} className="group">
@@ -326,6 +357,42 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 																<p className="font-mono text-[11px]">
 																	{attrNames.join(", ")}
 																</p>
+															</TooltipContent>
+														</Tooltip>
+													)}
+												</div>
+											</TableCell>
+
+											<TableCell className="whitespace-nowrap">
+												<div className="inline-flex items-center gap-1.5">
+													{relCount > 0 ? (
+														<span className="rounded-md bg-muted/80 px-2 py-0.5 text-xs font-medium text-foreground tabular-nums">
+															{relCount}
+														</span>
+													) : (
+														<span className="text-xs text-muted-foreground/50">
+															—
+														</span>
+													)}
+													{modelWarnings.length > 0 && (
+														<Tooltip>
+															<TooltipTrigger asChild>
+																<span className="inline-flex cursor-default items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 tabular-nums dark:text-amber-300">
+																	<AlertTriangle
+																		className="size-3"
+																		aria-hidden="true"
+																	/>
+																	{modelWarnings.length}
+																</span>
+															</TooltipTrigger>
+															<TooltipContent>
+																<div className="space-y-1">
+																	{modelWarnings.map((warning) => (
+																		<p key={warning.message}>
+																			{warning.message}
+																		</p>
+																	))}
+																</div>
 															</TooltipContent>
 														</Tooltip>
 													)}
@@ -466,7 +533,7 @@ function ModelsList({ models }: { models: readonly LoadedModel[] }) {
 
 			<DeleteModelDialog
 				modelName={deleteTarget?.name}
-				incomingRefs={[]}
+				incomingRefs={deleteIncomingRefs}
 				busy={deleting}
 				open={deleteTarget !== undefined}
 				onOpenChange={(open) => {

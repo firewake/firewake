@@ -4,14 +4,17 @@ import {
 	updateYamlFile,
 	type YamlPatchOperation,
 } from "../yaml/update-yaml-file";
-import type { LoadedModel } from "./load-models";
+import { type LoadedModel, readModelsSnapshot } from "./load-models";
 import {
 	type AttributeSchemaExtension,
 	composeModelSchema,
+	coreRelationSchema,
 	type ModelAttribute,
+	type ModelRelation,
 } from "./model.schema";
 import { attributeNameSchema, validateEntityName } from "./model-name";
 import { MODEL_FILE_EXTENSION, modelFilePath } from "./model-paths";
+import { validateModelRelations } from "./validate-relations";
 
 export type ModelPatchOperation = YamlPatchOperation;
 
@@ -48,10 +51,31 @@ export interface RemoveModelAttributeOptions {
 	extensions?: readonly AttributeSchemaExtension[];
 }
 
+export interface UpsertModelRelationOptions {
+	rootDirectory: string;
+	name: string;
+	relationName: string;
+	relation: ModelRelation;
+	revision: string;
+	extensions?: readonly AttributeSchemaExtension[];
+}
+
+export interface RemoveModelRelationOptions {
+	rootDirectory: string;
+	name: string;
+	relationName: string;
+	revision: string;
+	extensions?: readonly AttributeSchemaExtension[];
+}
+
 export type UpdateModelIssue =
 	| YamlIssue
 	| {
-			code: "INVALID_NAME" | "MODEL_CHANGED" | "WRITE_FAILED";
+			code:
+				| "INVALID_NAME"
+				| "MODEL_CHANGED"
+				| "WRITE_FAILED"
+				| "INVALID_RELATION_INVERSE";
 			message: string;
 			path?: readonly (string | number)[];
 	  };
@@ -211,6 +235,152 @@ export function removeModelAttribute({
 		rootDirectory,
 		name,
 		patch: [{ path: ["attributes", attributeName], delete: true }],
+		revision,
+		...(extensions !== undefined ? { extensions } : {}),
+	});
+}
+
+export async function upsertModelRelation({
+	rootDirectory,
+	name,
+	relationName,
+	relation,
+	revision,
+	extensions,
+}: UpsertModelRelationOptions): Promise<UpdateModelResult> {
+	const nameCheck = validateEntityName(name);
+	if (!nameCheck.success) {
+		return {
+			success: false,
+			issues: nameCheck.issues.map((issue) => ({
+				code: "INVALID_NAME",
+				path: ["name"],
+				message: issue.message,
+			})),
+		};
+	}
+
+	const relKey = relationName.trim();
+	const keyCheck = attributeNameSchema.safeParse(relKey);
+	if (!keyCheck.success) {
+		return {
+			success: false,
+			issues: keyCheck.error.issues.map(({ message }) => ({
+				code: "INVALID_SCHEMA",
+				path: ["relations", relKey],
+				message,
+			})),
+		};
+	}
+
+	const parsedRelation = coreRelationSchema.safeParse(relation);
+	if (!parsedRelation.success) {
+		return {
+			success: false,
+			issues: parsedRelation.error.issues.map(({ message, path }) => ({
+				code: "INVALID_SCHEMA",
+				path: ["relations", relKey, ...path.map(String)],
+				message,
+			})),
+		};
+	}
+
+	// Validate cross-model inverse compatibility after confirming revision matches.
+	const snapshot = await readModelsSnapshot(
+		rootDirectory,
+		extensions !== undefined ? { extensions } : undefined,
+	);
+	if (snapshot.success) {
+		const current = snapshot.models.find((model) => model.name === name);
+		if (!current || current.revision !== revision) {
+			return {
+				success: false,
+				issues: [
+					{
+						code: "MODEL_CHANGED",
+						message: `Model "${name}" changed. Reload it before saving.`,
+					},
+				],
+			};
+		}
+
+		const candidateModels = snapshot.models.map((model) =>
+			model.name !== name
+				? model
+				: {
+						...model,
+						config: {
+							...model.config,
+							relations: {
+								...(model.config.relations ?? {}),
+								[relKey]: parsedRelation.data,
+							},
+						},
+					},
+		);
+		const graph = validateModelRelations(candidateModels);
+		if (graph.errors.length > 0) {
+			return {
+				success: false,
+				issues: graph.errors.map(({ message, path }) => ({
+					code: "INVALID_RELATION_INVERSE",
+					message,
+					...(path !== undefined ? { path } : {}),
+				})),
+			};
+		}
+	}
+
+	const validRelation = parsedRelation.data;
+	const isFkOwner =
+		validRelation.type === "one-to-one" || validRelation.type === "many-to-one";
+	const base = ["relations", relKey] as const;
+	const patch: ModelPatchOperation[] = [
+		{ path: [...base, "type"], value: validRelation.type },
+		{ path: [...base, "target"], value: validRelation.target },
+		isFkOwner && validRelation.required === true
+			? { path: [...base, "required"], value: true }
+			: { path: [...base, "required"], delete: true },
+		isFkOwner && validRelation.onDelete !== undefined
+			? { path: [...base, "onDelete"], value: validRelation.onDelete }
+			: { path: [...base, "onDelete"], delete: true },
+		validRelation.type === "many-to-many" && validRelation.through !== undefined
+			? { path: [...base, "through"], value: validRelation.through }
+			: { path: [...base, "through"], delete: true },
+		validRelation.inverse !== undefined
+			? { path: [...base, "inverse"], value: validRelation.inverse }
+			: { path: [...base, "inverse"], delete: true },
+		validRelation.description !== undefined
+			? { path: [...base, "description"], value: validRelation.description }
+			: { path: [...base, "description"], delete: true },
+	];
+
+	return updateModel({
+		rootDirectory,
+		name,
+		patch,
+		revision,
+		...(extensions !== undefined ? { extensions } : {}),
+	});
+}
+
+export function removeModelRelation({
+	rootDirectory,
+	name,
+	relationName,
+	revision,
+	extensions,
+}: RemoveModelRelationOptions): Promise<UpdateModelResult> {
+	return updateModel({
+		rootDirectory,
+		name,
+		patch: [
+			{
+				path: ["relations", relationName],
+				delete: true,
+				pruneEmptyParent: true,
+			},
+		],
 		revision,
 		...(extensions !== undefined ? { extensions } : {}),
 	});

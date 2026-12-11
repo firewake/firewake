@@ -18,14 +18,18 @@ import {
 	createModel,
 	createWorkspace,
 	deleteModel,
+	findIncomingRelations,
 	loadModels,
 	modelFilePath,
 	modelSchemaToJsonSchema,
 	readModelSnapshot,
 	removeModelAttribute,
+	removeModelRelation,
 	setModelDescription,
 	updateModel,
 	upsertModelAttribute,
+	upsertModelRelation,
+	validateModelRelations,
 } from "../dist/index.mjs";
 
 function tempDir(t) {
@@ -430,4 +434,303 @@ test("upsertModelAttribute preserves inline comments and plugin extension keys",
 	});
 	assert.equal(removed.success, true);
 	assert.deepEqual(removed.model.config.attributes, {});
+});
+
+test("coreModelSchema validates all relation cardinalities and rejects invalid fields or key collisions", () => {
+	const valid = coreModelSchema.safeParse({
+		schemaVersion: 1,
+		name: "order",
+		attributes: {
+			id: { type: "string", required: true, unique: true },
+		},
+		relations: {
+			customer: {
+				type: "many-to-one",
+				target: "customer",
+				required: true,
+				onDelete: "restrict",
+				inverse: "orders",
+			},
+			invoice: {
+				type: "one-to-one",
+				target: "invoice",
+				onDelete: "cascade",
+			},
+			items: {
+				type: "one-to-many",
+				target: "order-item",
+				inverse: "order",
+			},
+			tags: {
+				type: "many-to-many",
+				target: "tag",
+				through: "order-tag",
+				description: "Order labels",
+			},
+		},
+	});
+	assert.equal(valid.success, true);
+
+	// Disallow `through` on one-to-many
+	assert.equal(
+		coreModelSchema.safeParse({
+			schemaVersion: 1,
+			name: "order",
+			attributes: {},
+			relations: {
+				items: { type: "one-to-many", target: "order-item", through: "x" },
+			},
+		}).success,
+		false,
+	);
+
+	// Disallow `required` on many-to-many
+	assert.equal(
+		coreModelSchema.safeParse({
+			schemaVersion: 1,
+			name: "order",
+			attributes: {},
+			relations: {
+				tags: { type: "many-to-many", target: "tag", required: true },
+			},
+		}).success,
+		false,
+	);
+
+	// Disallow `onDelete` on one-to-many
+	assert.equal(
+		coreModelSchema.safeParse({
+			schemaVersion: 1,
+			name: "order",
+			attributes: {},
+			relations: {
+				items: {
+					type: "one-to-many",
+					target: "order-item",
+					onDelete: "cascade",
+				},
+			},
+		}).success,
+		false,
+	);
+
+	// Reject attribute/relation name collision
+	const collision = coreModelSchema.safeParse({
+		schemaVersion: 1,
+		name: "order",
+		attributes: {
+			customer: { type: "string" },
+		},
+		relations: {
+			customer: { type: "many-to-one", target: "customer" },
+		},
+	});
+	assert.equal(collision.success, false);
+});
+
+test("upsertModelRelation and removeModelRelation preserve YAML comments and clean up empty relations block", async (t) => {
+	const root = await createTestWorkspace(t);
+	const created = await createModel({ rootDirectory: root, name: "order" });
+	assert.equal(created.success, true);
+
+	const filePath = modelFilePath(root, "order");
+	writeFileSync(
+		filePath,
+		[
+			"schemaVersion: 1",
+			"name: order",
+			"# Core fields",
+			"attributes:",
+			"  id:",
+			"    type: string",
+			"    required: true",
+			"",
+		].join("\n"),
+		"utf8",
+	);
+
+	const initial = await readModelSnapshot(root, "order");
+	assert.equal(initial.success, true);
+
+	const added = await upsertModelRelation({
+		rootDirectory: root,
+		name: "order",
+		relationName: "customer",
+		relation: {
+			type: "many-to-one",
+			target: "customer",
+			required: true,
+			onDelete: "restrict",
+		},
+		revision: initial.model.revision,
+	});
+	assert.equal(added.success, true);
+	assert.equal(added.model.config.relations?.customer?.target, "customer");
+	assert.match(readFileSync(filePath, "utf8"), /# Core fields/);
+
+	// Update cardinality from many-to-one to many-to-many clears FK-only fields
+	const changed = await upsertModelRelation({
+		rootDirectory: root,
+		name: "order",
+		relationName: "customer",
+		relation: {
+			type: "many-to-many",
+			target: "customer",
+			through: "order-customer",
+		},
+		revision: added.model.revision,
+	});
+	assert.equal(changed.success, true);
+	assert.equal(changed.model.config.relations?.customer?.type, "many-to-many");
+	assert.doesNotMatch(readFileSync(filePath, "utf8"), /onDelete:/);
+
+	// Deleting the last relation removes the entire relations block
+	const removed = await removeModelRelation({
+		rootDirectory: root,
+		name: "order",
+		relationName: "customer",
+		revision: changed.model.revision,
+	});
+	assert.equal(removed.success, true);
+	assert.equal(removed.model.config.relations, undefined);
+	assert.doesNotMatch(readFileSync(filePath, "utf8"), /^relations:/m);
+});
+
+test("loadModels and validateModelRelations report missing targets as warnings, incompatible inverses as errors, and support self-relations", async (t) => {
+	const root = await createTestWorkspace(t);
+	const order = await createModel({ rootDirectory: root, name: "order" });
+	const customer = await createModel({ rootDirectory: root, name: "customer" });
+	const category = await createModel({ rootDirectory: root, name: "category" });
+	assert.equal(order.success && customer.success && category.success, true);
+
+	// Valid self-relation on category (parent N:1 <-> children 1:N)
+	const catParent = await upsertModelRelation({
+		rootDirectory: root,
+		name: "category",
+		relationName: "parent",
+		relation: { type: "many-to-one", target: "category", inverse: "children" },
+		revision: category.model.revision,
+	});
+	assert.equal(catParent.success, true);
+	const catChildren = await upsertModelRelation({
+		rootDirectory: root,
+		name: "category",
+		relationName: "children",
+		relation: { type: "one-to-many", target: "category", inverse: "parent" },
+		revision: catParent.model.revision,
+	});
+	assert.equal(catChildren.success, true);
+
+	// Missing target + missing inverse field produce non-blocking warnings
+	const orderWithMissing = await upsertModelRelation({
+		rootDirectory: root,
+		name: "order",
+		relationName: "invoice",
+		relation: { type: "one-to-one", target: "invoice" },
+		revision: order.model.revision,
+	});
+	assert.equal(orderWithMissing.success, true);
+	const orderWithCustomer = await upsertModelRelation({
+		rootDirectory: root,
+		name: "order",
+		relationName: "customer",
+		relation: { type: "many-to-one", target: "customer", inverse: "orders" },
+		revision: orderWithMissing.model.revision,
+	});
+	assert.equal(orderWithCustomer.success, true);
+
+	const loadedWithWarnings = await loadModels(root);
+	assert.equal(loadedWithWarnings.success, true);
+	assert.equal(loadedWithWarnings.warnings.length, 2);
+	assert.ok(
+		loadedWithWarnings.warnings.some(
+			(w) => w.code === "UNKNOWN_RELATION_TARGET",
+		),
+	);
+	assert.ok(
+		loadedWithWarnings.warnings.some(
+			(w) => w.code === "UNKNOWN_RELATION_INVERSE",
+		),
+	);
+
+	// Incoming references lookup
+	const incomingToCustomer = findIncomingRelations(
+		loadedWithWarnings.models,
+		"customer",
+	);
+	assert.equal(incomingToCustomer.length, 1);
+	assert.equal(incomingToCustomer[0]?.sourceModel, "order");
+	assert.equal(incomingToCustomer[0]?.relationName, "customer");
+
+	// upsertModelRelation rejects incompatible inverse BEFORE writing to disk
+	const badInverse = await upsertModelRelation({
+		rootDirectory: root,
+		name: "customer",
+		relationName: "orders",
+		relation: { type: "many-to-one", target: "order", inverse: "customer" },
+		revision: customer.model.revision,
+	});
+	assert.equal(badInverse.success, false);
+	assert.ok(
+		badInverse.issues.some((i) => i.code === "INVALID_RELATION_INVERSE"),
+	);
+
+	// Stale revision takes precedence over graph conflict
+	const staleSave = await upsertModelRelation({
+		rootDirectory: root,
+		name: "customer",
+		relationName: "orders",
+		relation: { type: "many-to-one", target: "order", inverse: "customer" },
+		revision: "0".repeat(64),
+	});
+	assert.equal(staleSave.success, false);
+	assert.equal(staleSave.issues[0]?.code, "MODEL_CHANGED");
+
+	// Hand-edited incompatible inverse on disk -> loadModels fails with INVALID_RELATION_INVERSE
+	writeFileSync(
+		modelFilePath(root, "customer"),
+		[
+			"schemaVersion: 1",
+			"name: customer",
+			"attributes:",
+			"  id:",
+			"    type: string",
+			"relations:",
+			"  orders:",
+			"    type: many-to-one",
+			"    target: order",
+			"    inverse: customer",
+			"",
+		].join("\n"),
+		"utf8",
+	);
+
+	const failedGraph = await loadModels(root);
+	assert.equal(failedGraph.success, false);
+	assert.ok(
+		failedGraph.issues.some((i) => i.code === "INVALID_RELATION_INVERSE"),
+	);
+
+	// Direct validateModelRelations check for invalid self-inverse on one-to-many
+	const selfError = validateModelRelations([
+		{
+			name: "node",
+			filePath: "/tmp/node.yaml",
+			revision: "0".repeat(64),
+			config: {
+				schemaVersion: 1,
+				name: "node",
+				attributes: {},
+				relations: {
+					children: {
+						type: "one-to-many",
+						target: "node",
+						inverse: "children",
+					},
+				},
+			},
+		},
+	]);
+	assert.equal(selfError.errors.length, 1);
+	assert.equal(selfError.errors[0]?.code, "INVALID_RELATION_INVERSE");
 });

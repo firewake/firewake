@@ -18,12 +18,16 @@ import {
 	modelFilePath,
 	workspaceModelsDirectory,
 } from "./model-paths";
+import { validateModelRelations } from "./validate-relations";
 
 export type ModelIssueCode =
 	| YamlIssue["code"]
 	| "INVALID_NAME"
 	| "NAME_MISMATCH"
-	| "MODELS_DIR_INVALID";
+	| "MODELS_DIR_INVALID"
+	| "UNKNOWN_RELATION_TARGET"
+	| "UNKNOWN_RELATION_INVERSE"
+	| "INVALID_RELATION_INVERSE";
 
 export interface ModelIssue {
 	code: ModelIssueCode;
@@ -48,6 +52,7 @@ export type ModelsSnapshotResult =
 			success: true;
 			modelsDirectory: string;
 			models: LoadedModel[];
+			warnings: ModelIssue[];
 	  }
 	| {
 			success: false;
@@ -154,6 +159,7 @@ export async function readModelsSnapshot(
 				success: true,
 				modelsDirectory,
 				models: [],
+				warnings: [],
 			};
 		}
 
@@ -205,10 +211,20 @@ export async function readModelsSnapshot(
 		};
 	}
 
+	const relationGraph = validateModelRelations(models);
+	if (relationGraph.errors.length > 0) {
+		return {
+			success: false,
+			modelsDirectory,
+			issues: relationGraph.errors,
+		};
+	}
+
 	return {
 		success: true,
 		modelsDirectory,
 		models,
+		warnings: relationGraph.warnings,
 	};
 }
 

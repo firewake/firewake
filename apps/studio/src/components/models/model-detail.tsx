@@ -1,4 +1,9 @@
-import type { CoreAttributeType, LoadedModel } from "@firewake/core";
+import type {
+	CoreAttributeType,
+	CoreRelationType,
+	LoadedModel,
+	RelationOnDeleteAction,
+} from "@firewake/core";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -29,17 +34,27 @@ import {
 } from "@/components/ui/tooltip";
 import {
 	deleteModelAttribute,
+	deleteModelRelation,
 	deleteWorkspaceModel,
 	type StudioAttributeInput,
+	type StudioRelationInput,
 	saveModelAttribute,
 	saveModelDescription,
+	saveModelRelation,
 } from "@/models.functions";
+import type { StudioModelWarning } from "@/models.server";
 import { DeleteModelDialog } from "./delete-model-dialog";
 import {
 	type AttributeFormInitial,
 	ModelAttributeForm,
 } from "./model-attribute-form";
 import { ModelAttributesTable } from "./model-attributes-table";
+import { getIncomingReferences } from "./model-helpers";
+import {
+	ModelRelationForm,
+	type RelationFormInitial,
+} from "./model-relation-form";
+import { ModelRelationsTable } from "./model-relations-table";
 
 type MutationResult =
 	| { success: true }
@@ -50,11 +65,19 @@ type MutationResult =
 
 export function ModelDetail({
 	model,
+	allModels,
+	warnings,
 	attributeTypes,
+	relationTypes,
+	onDeleteActions,
 	onDeleted,
 }: {
 	model: LoadedModel;
+	allModels: readonly LoadedModel[];
+	warnings: readonly StudioModelWarning[];
 	attributeTypes: readonly CoreAttributeType[];
+	relationTypes: readonly CoreRelationType[];
+	onDeleteActions: readonly RelationOnDeleteAction[];
 	onDeleted: (name: string) => void;
 }) {
 	const router = useRouter();
@@ -62,6 +85,8 @@ export function ModelDetail({
 	const saveDescriptionFn = useServerFn(saveModelDescription);
 	const saveAttributeFn = useServerFn(saveModelAttribute);
 	const deleteAttributeFn = useServerFn(deleteModelAttribute);
+	const saveRelationFn = useServerFn(saveModelRelation);
+	const deleteRelationFn = useServerFn(deleteModelRelation);
 	const deleteModelFn = useServerFn(deleteWorkspaceModel);
 
 	const [busy, setBusy] = useState(false);
@@ -77,13 +102,24 @@ export function ModelDetail({
 		initial: AttributeFormInitial;
 		revision: string;
 	}>();
+	const [relEditor, setRelEditor] = useState<{
+		initial: RelationFormInitial;
+		revision: string;
+	}>();
 
 	const attributes = Object.entries(model.config.attributes);
+	const relations = Object.entries(model.config.relations ?? {});
+	const existingModelNames = new Set(allModels.map((item) => item.name));
+	const incomingRefs = getIncomingReferences(allModels, model.name);
+	const modelWarnings = warnings.filter(
+		(warning) => warning.modelName === model.name,
+	);
 
 	const needsReload =
 		stale ||
 		(descEditor !== undefined && descEditor.revision !== model.revision) ||
-		(attrEditor !== undefined && attrEditor.revision !== model.revision);
+		(attrEditor !== undefined && attrEditor.revision !== model.revision) ||
+		(relEditor !== undefined && relEditor.revision !== model.revision);
 
 	async function reload() {
 		setBusy(true);
@@ -93,6 +129,7 @@ export function ModelDetail({
 			setStale(false);
 			setDescEditor(undefined);
 			setAttrEditor(undefined);
+			setRelEditor(undefined);
 		} catch {
 			toast.error("Could not reload models.");
 		} finally {
@@ -172,6 +209,15 @@ export function ModelDetail({
 			);
 			return;
 		}
+		if (
+			model.config.relations &&
+			Object.hasOwn(model.config.relations, attributeName)
+		) {
+			setModalError(
+				`Name "${attributeName}" is already used by a relation on "${model.name}".`,
+			);
+			return;
+		}
 
 		const ok = await runMutation(
 			() =>
@@ -206,6 +252,61 @@ export function ModelDetail({
 		);
 	}
 
+	async function handleSaveRelation(
+		relationName: string,
+		relation: StudioRelationInput,
+	) {
+		if (!relEditor || busy || needsReload) return;
+		if (
+			relEditor.initial.mode === "add" &&
+			model.config.relations &&
+			Object.hasOwn(model.config.relations, relationName)
+		) {
+			setModalError(
+				`Relation "${relationName}" already exists on "${model.name}".`,
+			);
+			return;
+		}
+		if (Object.hasOwn(model.config.attributes, relationName)) {
+			setModalError(
+				`Name "${relationName}" is already used by an attribute on "${model.name}".`,
+			);
+			return;
+		}
+
+		const ok = await runMutation(
+			() =>
+				saveRelationFn({
+					data: {
+						name: model.name,
+						relationName,
+						relation,
+						revision: relEditor.revision,
+					},
+				}),
+			`${relEditor.initial.mode === "add" ? "Added" : "Updated"} relation "${relationName}".`,
+			"Could not save relation.",
+			{ surfaceInModal: true },
+		);
+		if (ok) setRelEditor(undefined);
+	}
+
+	async function handleRemoveRelation(relationName: string) {
+		if (busy) return;
+		await runMutation(
+			() =>
+				deleteRelationFn({
+					data: {
+						name: model.name,
+						relationName,
+						revision: model.revision,
+					},
+				}),
+			`Removed relation "${relationName}".`,
+			"Could not remove relation.",
+		);
+	}
+
 	async function handleDeleteEntity() {
 		if (busy) return;
 		const ok = await runMutation(
@@ -229,7 +330,16 @@ export function ModelDetail({
 		setModalError(undefined);
 		setStale(false);
 		setDescEditor(undefined);
+		setRelEditor(undefined);
 		setAttrEditor({ initial, revision: model.revision });
+	}
+
+	function openRelationEditor(initial: RelationFormInitial) {
+		setModalError(undefined);
+		setStale(false);
+		setDescEditor(undefined);
+		setAttrEditor(undefined);
+		setRelEditor({ initial, revision: model.revision });
 	}
 
 	return (
@@ -274,6 +384,16 @@ export function ModelDetail({
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							disabled={busy}
+							onClick={() => openRelationEditor({ mode: "add", name: "" })}
+						>
+							<Plus aria-hidden="true" />
+							Add relation
+						</Button>
 						<Button
 							type="button"
 							size="sm"
@@ -363,6 +483,7 @@ export function ModelDetail({
 							disabled={busy}
 							onClick={() => {
 								setAttrEditor(undefined);
+								setRelEditor(undefined);
 								setDescEditor({
 									draft: model.config.description ?? "",
 									revision: model.revision,
@@ -388,7 +509,7 @@ export function ModelDetail({
 				</div>
 			</header>
 
-			{needsReload && !attrEditor && !descEditor && (
+			{needsReload && !attrEditor && !relEditor && !descEditor && (
 				<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-surface/60 px-4 py-3 text-sm">
 					<span className="text-muted-foreground">
 						This model changed on disk. Reload before making further edits.
@@ -414,6 +535,18 @@ export function ModelDetail({
 					openAttributeEditor({ mode: "edit", name, attribute })
 				}
 				onRemove={(name) => void handleRemoveAttribute(name)}
+			/>
+
+			<ModelRelationsTable
+				relations={relations}
+				existingModelNames={existingModelNames}
+				modelWarnings={modelWarnings}
+				busy={busy}
+				onAdd={() => openRelationEditor({ mode: "add", name: "" })}
+				onEdit={(name, relation) =>
+					openRelationEditor({ mode: "edit", name, relation })
+				}
+				onRemove={(name) => void handleRemoveRelation(name)}
 			/>
 
 			<Dialog
@@ -480,9 +613,76 @@ export function ModelDetail({
 				</DialogContent>
 			</Dialog>
 
+			<Dialog
+				open={relEditor !== undefined}
+				onOpenChange={(open) => {
+					if (!open && !busy) {
+						setRelEditor(undefined);
+						setModalError(undefined);
+						setStale(false);
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-xl">
+					{relEditor && (
+						<>
+							<DialogHeader>
+								<DialogTitle>
+									{relEditor.initial.mode === "add"
+										? `Add relation to ${model.name}`
+										: `Edit relation "${relEditor.initial.name}"`}
+								</DialogTitle>
+							</DialogHeader>
+
+							{modalError && (
+								<Alert variant={needsReload ? "default" : "destructive"}>
+									<CircleAlert aria-hidden="true" />
+									<AlertDescription className="wrap-anywhere">
+										{modalError}
+									</AlertDescription>
+								</Alert>
+							)}
+							{needsReload && (
+								<div>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										disabled={busy}
+										onClick={() => void reload()}
+									>
+										<RotateCw aria-hidden="true" />
+										Reload models
+									</Button>
+								</div>
+							)}
+
+							<ModelRelationForm
+								key={`${relEditor.initial.mode}:${relEditor.initial.name}`}
+								sourceModelName={model.name}
+								allModels={allModels}
+								initial={relEditor.initial}
+								relationTypes={relationTypes}
+								onDeleteActions={onDeleteActions}
+								disabled={busy || needsReload}
+								busy={busy}
+								onSubmit={(relationName, relation) =>
+									void handleSaveRelation(relationName, relation)
+								}
+								onCancel={() => {
+									setRelEditor(undefined);
+									setModalError(undefined);
+									setStale(false);
+								}}
+							/>
+						</>
+					)}
+				</DialogContent>
+			</Dialog>
+
 			<DeleteModelDialog
 				modelName={model.name}
-				incomingRefs={[]}
+				incomingRefs={incomingRefs}
 				busy={busy}
 				open={deleteDialogOpen}
 				onOpenChange={setDeleteDialogOpen}

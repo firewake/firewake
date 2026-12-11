@@ -13,11 +13,71 @@ export const CORE_ATTRIBUTE_TYPES = [
 
 export type CoreAttributeType = (typeof CORE_ATTRIBUTE_TYPES)[number];
 
+export const CORE_RELATION_TYPES = [
+	"one-to-one",
+	"one-to-many",
+	"many-to-one",
+	"many-to-many",
+] as const;
+
+export type CoreRelationType = (typeof CORE_RELATION_TYPES)[number];
+
+export const RELATION_ON_DELETE_ACTIONS = [
+	"cascade",
+	"restrict",
+	"setNull",
+] as const;
+
+export type RelationOnDeleteAction =
+	(typeof RELATION_ON_DELETE_ACTIONS)[number];
+
 export const coreBaseAttributeShape = {
 	required: z.boolean().optional(),
 	unique: z.boolean().optional(),
 	description: z.string().trim().min(1).optional(),
 } as const;
+
+const coreBaseRelationShape = {
+	target: entityNameSchema,
+	inverse: attributeNameSchema.optional(),
+	description: z.string().trim().min(1).optional(),
+} as const;
+
+const relationOnDeleteSchema = z.enum(RELATION_ON_DELETE_ACTIONS);
+
+const oneToOneRelationBranch = z.strictObject({
+	type: z.literal("one-to-one"),
+	required: z.boolean().optional(),
+	onDelete: relationOnDeleteSchema.optional(),
+	...coreBaseRelationShape,
+});
+
+const manyToOneRelationBranch = z.strictObject({
+	type: z.literal("many-to-one"),
+	required: z.boolean().optional(),
+	onDelete: relationOnDeleteSchema.optional(),
+	...coreBaseRelationShape,
+});
+
+const oneToManyRelationBranch = z.strictObject({
+	type: z.literal("one-to-many"),
+	...coreBaseRelationShape,
+});
+
+const manyToManyRelationBranch = z.strictObject({
+	type: z.literal("many-to-many"),
+	through: entityNameSchema.optional(),
+	...coreBaseRelationShape,
+});
+
+export const coreRelationSchema = z.discriminatedUnion("type", [
+	oneToOneRelationBranch,
+	oneToManyRelationBranch,
+	manyToOneRelationBranch,
+	manyToManyRelationBranch,
+]);
+
+export type ModelRelation = z.infer<typeof coreRelationSchema>;
 
 const enumValuesSchema = z
 	.array(z.string().trim().min(1, "Enum values must not be empty."))
@@ -129,6 +189,19 @@ export function composeModelSchema(
 			name: entityNameSchema,
 			description: z.string().trim().min(1).optional(),
 			attributes: z.record(attributeNameSchema, attributeSchema),
+			relations: z.record(attributeNameSchema, coreRelationSchema).optional(),
+		})
+		.superRefine((model, context) => {
+			if (!model.relations) return;
+			for (const relationKey of Object.keys(model.relations)) {
+				if (Object.hasOwn(model.attributes, relationKey)) {
+					context.addIssue({
+						code: "custom",
+						path: ["relations", relationKey],
+						message: `Relation "${relationKey}" conflicts with an existing attribute of the same name.`,
+					});
+				}
+			}
 		})
 		.meta({
 			title: "Firewake Entity Model",

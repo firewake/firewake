@@ -38,15 +38,21 @@ export {
 export {
 	type AttributeSchemaExtension,
 	CORE_ATTRIBUTE_TYPES,
+	CORE_RELATION_TYPES,
 	type CoreAttributeType,
+	type CoreRelationType,
 	composeAttributeSchema,
 	composeModelSchema,
 	coreAttributeSchema,
 	coreBaseAttributeShape,
 	coreModelSchema,
+	coreRelationSchema,
 	type ModelAttribute,
 	type ModelConfig,
+	type ModelRelation,
 	modelSchemaToJsonSchema,
+	RELATION_ON_DELETE_ACTIONS,
+	type RelationOnDeleteAction,
 } from "./models/model.schema";
 export {
 	ATTRIBUTE_NAME_PATTERN,
@@ -66,16 +72,27 @@ export {
 export {
 	type ModelPatchOperation,
 	type RemoveModelAttributeOptions,
+	type RemoveModelRelationOptions,
 	removeModelAttribute,
+	removeModelRelation,
 	type SetModelDescriptionOptions,
 	setModelDescription,
 	type UpdateModelIssue,
 	type UpdateModelOptions,
 	type UpdateModelResult,
 	type UpsertModelAttributeOptions,
+	type UpsertModelRelationOptions,
 	updateModel,
 	upsertModelAttribute,
+	upsertModelRelation,
 } from "./models/update-model";
+export {
+	EXPECTED_INVERSE_TYPE,
+	findIncomingRelations,
+	type IncomingRelation,
+	type RelationGraphValidationResult,
+	validateModelRelations,
+} from "./models/validate-relations";
 export {
 	type AddPluginOptions,
 	type AddPluginResult,

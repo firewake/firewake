@@ -50,19 +50,42 @@ function Dashboard() {
 								{workspace.success ? workspace.config.name : "Dashboard"}
 							</h1>
 							{workspace.success && (
-								<Tooltip>
-									<TooltipTrigger asChild>
-										<span className="inline-flex cursor-default items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-											<CheckCircle2 className="size-3.5" aria-hidden="true" />
-											Valid
-										</span>
-									</TooltipTrigger>
-									<TooltipContent side="bottom">
-										<p className="font-mono text-[11px]">
-											firewake/firewake.yaml · v{workspace.config.schemaVersion}
-										</p>
-									</TooltipContent>
-								</Tooltip>
+								<div className="flex items-center gap-2">
+									<Tooltip>
+										<TooltipTrigger asChild>
+											<span className="inline-flex cursor-default items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+												<CheckCircle2 className="size-3.5" aria-hidden="true" />
+												Valid
+											</span>
+										</TooltipTrigger>
+										<TooltipContent side="bottom">
+											<p className="font-mono text-[11px]">
+												firewake/firewake.yaml · v
+												{workspace.config.schemaVersion}
+											</p>
+										</TooltipContent>
+									</Tooltip>
+									{workspace.hasModelWarnings && (
+										<Tooltip>
+											<TooltipTrigger asChild>
+												<Link
+													to="/models"
+													search={{}}
+													className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-500/15 dark:text-amber-300"
+												>
+													<AlertTriangle
+														className="size-3.5"
+														aria-hidden="true"
+													/>
+													Relation warnings
+												</Link>
+											</TooltipTrigger>
+											<TooltipContent side="bottom">
+												One or more relations reference missing targets
+											</TooltipContent>
+										</Tooltip>
+									)}
+								</div>
 							)}
 						</div>
 					</div>
@@ -208,9 +231,31 @@ function Dashboard() {
 												</div>
 											</div>
 											<div className="flex shrink-0 items-center gap-2">
+												{model.warningCount > 0 && (
+													<Tooltip>
+														<TooltipTrigger asChild>
+															<span className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 tabular-nums dark:text-amber-300">
+																<AlertTriangle
+																	className="size-3"
+																	aria-hidden="true"
+																/>
+																{model.warningCount}
+															</span>
+														</TooltipTrigger>
+														<TooltipContent>
+															{model.warningCount}{" "}
+															{model.warningCount === 1
+																? "relation warning"
+																: "relation warnings"}
+														</TooltipContent>
+													</Tooltip>
+												)}
 												<span className="rounded-md bg-muted/80 px-2 py-0.5 text-xs text-muted-foreground tabular-nums">
 													{model.attributeCount}{" "}
 													{model.attributeCount === 1 ? "field" : "fields"}
+													{model.relationCount > 0
+														? ` · ${model.relationCount} ${model.relationCount === 1 ? "rel" : "rels"}`
+														: ""}
 												</span>
 												<ArrowRight
 													className="size-3.5 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground"
