@@ -55,7 +55,9 @@ export function StudioSidebar({
 		workspace.pluginIssues.length > 0 ||
 		workspace.hasModelIssues;
 	const hasWarning =
-		!hasAnyError && workspace.success && workspace.needsInstall;
+		!hasAnyError &&
+		workspace.success &&
+		(workspace.needsInstall || workspace.hasModelWarnings);
 
 	const healthTooltip = !workspace.success
 		? "Workspace configuration has validation issues"
@@ -65,7 +67,9 @@ export function StudioSidebar({
 				? "One or more model files failed validation"
 				: workspace.needsInstall
 					? "Some declared plugins need to be installed"
-					: "Workspace is valid";
+					: workspace.hasModelWarnings
+						? "One or more relations reference missing targets"
+						: "Workspace is valid";
 
 	const healthDotClass = hasAnyError
 		? "bg-rose-500 ring-rose-500/20"
@@ -178,9 +182,25 @@ export function StudioSidebar({
 											</TooltipContent>
 										</Tooltip>
 									) : workspace.success ? (
-										<span className="text-xs text-muted-foreground tabular-nums">
-											{models.length}
-										</span>
+										<>
+											{workspace.hasModelWarnings && (
+												<Tooltip>
+													<TooltipTrigger asChild>
+														<span className="inline-flex size-2 rounded-full bg-amber-500 ring-2 ring-amber-500/20">
+															<span className="sr-only">
+																Relations have missing targets
+															</span>
+														</span>
+													</TooltipTrigger>
+													<TooltipContent side="right">
+														Relations have missing targets
+													</TooltipContent>
+												</Tooltip>
+											)}
+											<span className="text-xs text-muted-foreground tabular-nums">
+												{models.length}
+											</span>
+										</>
 									) : null}
 								</span>
 							</Link>
@@ -222,8 +242,17 @@ export function StudioSidebar({
 												{model.name}
 											</span>
 										</span>
-										<span className="text-[11px] text-muted-foreground/80 tabular-nums">
-											{model.attributeCount}
+										<span className="flex items-center gap-1.5">
+											{model.warningCount > 0 && (
+												<span className="inline-flex size-1.5 rounded-full bg-amber-500">
+													<span className="sr-only">
+														{model.warningCount} relation warnings
+													</span>
+												</span>
+											)}
+											<span className="text-[11px] text-muted-foreground/80 tabular-nums">
+												{model.attributeCount}
+											</span>
 										</span>
 									</Link>
 								))}

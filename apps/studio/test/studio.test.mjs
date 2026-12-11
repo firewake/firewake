@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createModel, createWorkspace } from "@firewake/core";
+import {
+	createModel,
+	createWorkspace,
+	upsertModelRelation,
+} from "@firewake/core";
 import { startMockRegistry } from "../../../packages/core/test/mock-registry.mjs";
 import { startStudio } from "../runtime/listen.mjs";
 
@@ -76,6 +80,31 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 	});
 	assert.equal(secondModel.success, true);
 
+	const relToCustomer = await upsertModelRelation({
+		rootDirectory: projectRoot,
+		name: "product",
+		relationName: "owner",
+		relation: {
+			type: "many-to-one",
+			target: "customer",
+			required: true,
+		},
+		revision: createdModel.model.revision,
+	});
+	assert.equal(relToCustomer.success, true);
+
+	const relToMissing = await upsertModelRelation({
+		rootDirectory: projectRoot,
+		name: "product",
+		relationName: "categories",
+		relation: {
+			type: "many-to-many",
+			target: "category",
+		},
+		revision: relToCustomer.model.revision,
+	});
+	assert.equal(relToMissing.success, true);
+
 	const port = await getFreePort();
 	const studio = await startStudio({ projectRoot, port });
 
@@ -114,6 +143,12 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		assert.match(productDetailHtml, /product/);
 		assert.match(productDetailHtml, /Store item/);
 		assert.match(productDetailHtml, /Attributes/);
+		assert.match(productDetailHtml, /Relations/);
+		assert.match(productDetailHtml, /owner/);
+		assert.match(productDetailHtml, /N:1/);
+		assert.match(productDetailHtml, /categories/);
+		assert.match(productDetailHtml, /M:N/);
+		assert.match(productDetailHtml, /missing/);
 
 		const customerDetailRes = await fetch(`${studio.url}/models/customer`);
 		assert.equal(customerDetailRes.status, 200);

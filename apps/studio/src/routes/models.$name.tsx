@@ -48,7 +48,11 @@ function ModelDetailPage() {
 		<ModelDetail
 			key={model.name}
 			model={model}
+			allModels={modelsResult.models}
+			warnings={modelsResult.warnings}
 			attributeTypes={modelsResult.attributeTypes}
+			relationTypes={modelsResult.relationTypes}
+			onDeleteActions={modelsResult.onDeleteActions}
 			onDeleted={() => {
 				void navigate({ to: "/models", search: {}, replace: true });
 			}}

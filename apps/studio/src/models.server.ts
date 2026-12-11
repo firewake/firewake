@@ -1,16 +1,31 @@
 import { relative, sep } from "node:path";
 import {
 	CORE_ATTRIBUTE_TYPES,
+	CORE_RELATION_TYPES,
 	coreAttributeSchema,
+	coreRelationSchema,
 	createModel,
 	deleteModel,
+	RELATION_ON_DELETE_ACTIONS,
 	readModelsSnapshot,
 	removeModelAttribute,
+	removeModelRelation,
 	setModelDescription,
 	upsertModelAttribute,
+	upsertModelRelation,
 } from "@firewake/core";
-import type { StudioAttributeInput } from "./models.functions";
+import type {
+	StudioAttributeInput,
+	StudioRelationInput,
+} from "./models.functions";
 import { projectRoot } from "./workspace.server";
+
+export interface StudioModelWarning {
+	code: string;
+	message: string;
+	modelName?: string;
+	relationName?: string;
+}
 
 function formatRelativeIssue(
 	root: string,
@@ -34,10 +49,33 @@ export async function loadStudioModels() {
 		};
 	}
 
+	const modelByFile = new Map(
+		result.models.map((model) => [model.filePath, model.name]),
+	);
+
+	const warnings: StudioModelWarning[] = result.warnings.map((warning) => {
+		const modelName = warning.filePath
+			? modelByFile.get(warning.filePath)
+			: undefined;
+		const relationName =
+			warning.path?.[0] === "relations" && typeof warning.path[1] === "string"
+				? warning.path[1]
+				: undefined;
+		return {
+			code: warning.code,
+			message: warning.message,
+			...(modelName !== undefined ? { modelName } : {}),
+			...(relationName !== undefined ? { relationName } : {}),
+		};
+	});
+
 	return {
 		success: true as const,
 		models: result.models,
+		warnings,
 		attributeTypes: [...CORE_ATTRIBUTE_TYPES],
+		relationTypes: [...CORE_RELATION_TYPES],
+		onDeleteActions: [...RELATION_ON_DELETE_ACTIONS],
 	};
 }
 
@@ -104,6 +142,45 @@ export function removeStudioModelAttribute(data: {
 		rootDirectory: projectRoot(),
 		name: data.name,
 		attributeName: data.attributeName,
+		revision: data.revision,
+	});
+}
+
+export function saveStudioModelRelation(data: {
+	name: string;
+	relationName: string;
+	relation: StudioRelationInput;
+	revision: string;
+}) {
+	const parsed = coreRelationSchema.safeParse(data.relation);
+	if (!parsed.success) {
+		return Promise.resolve({
+			success: false as const,
+			issues: parsed.error.issues.map((issue) => ({
+				code: "INVALID_SCHEMA" as const,
+				message: issue.message,
+			})),
+		});
+	}
+
+	return upsertModelRelation({
+		rootDirectory: projectRoot(),
+		name: data.name,
+		relationName: data.relationName,
+		relation: parsed.data,
+		revision: data.revision,
+	});
+}
+
+export function removeStudioModelRelation(data: {
+	name: string;
+	relationName: string;
+	revision: string;
+}) {
+	return removeModelRelation({
+		rootDirectory: projectRoot(),
+		name: data.name,
+		relationName: data.relationName,
 		revision: data.revision,
 	});
 }

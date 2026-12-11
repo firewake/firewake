@@ -15,6 +15,8 @@ export interface StudioModelSummary {
 	name: string;
 	description?: string;
 	attributeCount: number;
+	relationCount: number;
+	warningCount: number;
 }
 
 export function projectRoot(): string {
@@ -39,6 +41,17 @@ export async function loadStudioWorkspace() {
 	const needsInstall = pluginResult.success ? pluginResult.needsInstall : false;
 	const pluginIssues = pluginResult.success ? [] : pluginResult.issues;
 
+	const warningCountsByFile = new Map<string, number>();
+	if (modelsResult.success) {
+		for (const warning of modelsResult.warnings) {
+			if (!warning.filePath) continue;
+			warningCountsByFile.set(
+				warning.filePath,
+				(warningCountsByFile.get(warning.filePath) ?? 0) + 1,
+			);
+		}
+	}
+
 	const models: StudioModelSummary[] = modelsResult.success
 		? modelsResult.models.map((model) => ({
 				name: model.name,
@@ -46,9 +59,13 @@ export async function loadStudioWorkspace() {
 					? { description: model.config.description }
 					: {}),
 				attributeCount: Object.keys(model.config.attributes).length,
+				relationCount: Object.keys(model.config.relations ?? {}).length,
+				warningCount: warningCountsByFile.get(model.filePath) ?? 0,
 			}))
 		: [];
 	const hasModelIssues = !modelsResult.success;
+	const hasModelWarnings =
+		modelsResult.success && modelsResult.warnings.length > 0;
 
 	return {
 		success: true as const,
@@ -59,6 +76,7 @@ export async function loadStudioWorkspace() {
 		pluginIssues,
 		models,
 		hasModelIssues,
+		hasModelWarnings,
 	};
 }
 

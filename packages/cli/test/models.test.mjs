@@ -86,3 +86,81 @@ test("firewake model create scaffolds YAML and firewake validate checks models",
 	assert.match(invalid.stderr, /Model validation failed/);
 	assert.match(invalid.stderr, /Code: NAME_MISMATCH/);
 });
+
+test("firewake validate reports missing relation targets as warnings and fails with --strict or invalid inverse", (t) => {
+	const parent = tempDirectory(t);
+	const createdWs = runCli(["new", "relshop"], parent);
+	assert.equal(createdWs.status, 0, createdWs.stderr);
+	const projectDir = join(parent, "relshop");
+
+	assert.equal(runCli(["model", "create", "order"], projectDir).status, 0);
+	const orderPath = join(projectDir, "firewake", "models", "order.yaml");
+	writeFileSync(
+		orderPath,
+		[
+			"schemaVersion: 1",
+			"name: order",
+			"attributes:",
+			"  id:",
+			"    type: string",
+			"    required: true",
+			"relations:",
+			"  customer:",
+			"    type: many-to-one",
+			"    target: customer",
+			"",
+		].join("\n"),
+		"utf8",
+	);
+
+	// Default validate exits 0 with warning
+	const warnRun = runCli(["validate"], projectDir);
+	assert.equal(warnRun.status, 0, warnRun.stderr);
+	assert.match(warnRun.stderr, /targets unknown model "customer"/);
+	assert.match(warnRun.stdout, /1 warning/);
+
+	// --strict fails with non-zero exit code
+	const strictRun = runCli(["validate", "--strict"], projectDir);
+	assert.notEqual(strictRun.status, 0);
+	assert.match(strictRun.stderr, /Code: UNKNOWN_RELATION_TARGET/);
+
+	// Incompatible inverse fails even without --strict
+	assert.equal(runCli(["model", "create", "customer"], projectDir).status, 0);
+	writeFileSync(
+		orderPath,
+		[
+			"schemaVersion: 1",
+			"name: order",
+			"attributes:",
+			"  id:",
+			"    type: string",
+			"relations:",
+			"  customer:",
+			"    type: many-to-one",
+			"    target: customer",
+			"    inverse: orders",
+			"",
+		].join("\n"),
+		"utf8",
+	);
+	writeFileSync(
+		join(projectDir, "firewake", "models", "customer.yaml"),
+		[
+			"schemaVersion: 1",
+			"name: customer",
+			"attributes:",
+			"  id:",
+			"    type: string",
+			"relations:",
+			"  orders:",
+			"    type: many-to-one",
+			"    target: order",
+			"",
+		].join("\n"),
+		"utf8",
+	);
+
+	const badInverse = runCli(["validate"], projectDir);
+	assert.notEqual(badInverse.status, 0);
+	assert.match(badInverse.stderr, /Code: INVALID_RELATION_INVERSE/);
+});

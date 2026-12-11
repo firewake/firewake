@@ -100,6 +100,20 @@ export function suggestionsForIssue(
 			return [
 				"Rename the file or update `name` in the model YAML so both match.",
 			];
+		case "UNKNOWN_RELATION_TARGET":
+			return [
+				"Create the missing entity model with `firewake model create <name>`.",
+				"Or update the relation's `target` to an existing entity name.",
+			];
+		case "UNKNOWN_RELATION_INVERSE":
+			return [
+				"Add the matching relation field on the target entity model.",
+				"Or remove `inverse` if the relation is intended to be one-sided.",
+			];
+		case "INVALID_RELATION_INVERSE":
+			return [
+				"Ensure the inverse relation targets this entity with a compatible cardinality (`one-to-many` <-> `many-to-one`, `one-to-one` <-> `one-to-one`, `many-to-many` <-> `many-to-many`).",
+			];
 		default:
 			return undefined;
 	}

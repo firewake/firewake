@@ -5,8 +5,10 @@ import {
 	deleteStudioModel,
 	loadStudioModels,
 	removeStudioModelAttribute,
+	removeStudioModelRelation,
 	saveStudioModelAttribute,
 	saveStudioModelDescription,
+	saveStudioModelRelation,
 } from "./models.server";
 import { assertStudioWriteOrigin } from "./workspace.server";
 
@@ -21,7 +23,18 @@ const attributeInputSchema = z.strictObject({
 	values: z.array(z.string()).optional(),
 });
 
+const relationInputSchema = z.strictObject({
+	type: z.enum(["one-to-one", "one-to-many", "many-to-one", "many-to-many"]),
+	target: z.string().trim().min(1),
+	required: z.boolean().optional(),
+	onDelete: z.enum(["cascade", "restrict", "setNull"]).optional(),
+	through: z.string().optional(),
+	inverse: z.string().optional(),
+	description: z.string().optional(),
+});
+
 export type StudioAttributeInput = z.infer<typeof attributeInputSchema>;
+export type StudioRelationInput = z.infer<typeof relationInputSchema>;
 
 export const getModels = createServerFn({ method: "GET" }).handler(() =>
 	loadStudioModels(),
@@ -77,6 +90,33 @@ export const deleteModelAttribute = createServerFn({ method: "POST" })
 	.handler(({ data }) => {
 		assertStudioWriteOrigin();
 		return removeStudioModelAttribute(data);
+	});
+
+export const saveModelRelation = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			name: z.string(),
+			relationName: z.string(),
+			relation: relationInputSchema,
+			revision: revisionSchema,
+		}),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return saveStudioModelRelation(data);
+	});
+
+export const deleteModelRelation = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			name: z.string(),
+			relationName: z.string(),
+			revision: revisionSchema,
+		}),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return removeStudioModelRelation(data);
 	});
 
 export const deleteWorkspaceModel = createServerFn({ method: "POST" })
