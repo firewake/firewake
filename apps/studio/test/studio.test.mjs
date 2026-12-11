@@ -155,6 +155,13 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		const customerDetailHtml = await customerDetailRes.text();
 		assert.match(customerDetailHtml, /customer/);
 		assert.match(customerDetailHtml, /Registered buyer/);
+
+		const diagramRes = await fetch(`${studio.url}/diagram`);
+		assert.equal(diagramRes.status, 200);
+		const diagramHtml = await diagramRes.text();
+		assert.match(diagramHtml, /Diagram/);
+		assert.match(diagramHtml, /2 entities/);
+		assert.match(diagramHtml, /2 relations/);
 	} finally {
 		studio.close();
 		await studio.closed;
@@ -205,6 +212,12 @@ test("Studio surfaces malformed firewake/package.json errors on Dashboard and /p
 		assert.match(modelsHtml, /Model validation failed/);
 		assert.match(modelsHtml, /firewake\/models\/product\.yaml/);
 		assert.match(modelsHtml, /Reload models/);
+
+		const diagramRes = await fetch(`${studio.url}/diagram`);
+		assert.equal(diagramRes.status, 200);
+		const diagramHtml = await diagramRes.text();
+		assert.match(diagramHtml, /Model validation failed/);
+		assert.match(diagramHtml, /firewake\/models\/product\.yaml/);
 	} finally {
 		studio.close();
 		await studio.closed;

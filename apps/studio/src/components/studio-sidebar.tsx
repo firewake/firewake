@@ -6,6 +6,7 @@ import {
 	Flame,
 	LayoutDashboard,
 	Menu,
+	Network,
 	Plus,
 	SlidersHorizontal,
 	Table2,
@@ -259,6 +260,19 @@ export function StudioSidebar({
 							</Collapsible.Content>
 						)}
 					</Collapsible.Root>
+
+					<Link
+						to="/diagram"
+						activeOptions={{ exact: true }}
+						onClick={() => setMobileOpen(false)}
+						className="group flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground"
+					>
+						<Network
+							className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-sidebar-accent-foreground group-aria-[current=page]:text-brand"
+							aria-hidden="true"
+						/>
+						<span>Diagram</span>
+					</Link>
 				</div>
 
 				<div className="space-y-0.5">

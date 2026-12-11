@@ -32,6 +32,7 @@ export interface RelationFormInitial {
 	mode: "add" | "edit";
 	name: string;
 	relation?: ModelRelation;
+	defaultTarget?: string;
 }
 
 function toRelationPayload(fields: {
@@ -342,7 +343,9 @@ export function ModelRelationForm({
 	const [type, setType] = useState<CoreRelationType>(
 		rel?.type ?? "many-to-one",
 	);
-	const [target, setTarget] = useState(rel?.target ?? "");
+	const [target, setTarget] = useState(
+		rel?.target ?? initial.defaultTarget ?? "",
+	);
 	const [required, setRequired] = useState(
 		rel && (rel.type === "one-to-one" || rel.type === "many-to-one")
 			? Boolean(rel.required)
