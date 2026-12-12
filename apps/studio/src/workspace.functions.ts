@@ -3,7 +3,9 @@ import { z } from "zod";
 import {
 	addStudioPlugin,
 	assertStudioWriteOrigin,
+	generateStudioWorkspace,
 	installStudioPlugins,
+	loadStudioGenerationPlan,
 	loadStudioWorkspace,
 	loadStudioWorkspaceGit,
 	removeStudioPlugin,
@@ -17,6 +19,10 @@ export const getWorkspace = createServerFn({ method: "GET" }).handler(() =>
 
 export const getWorkspaceGit = createServerFn({ method: "GET" }).handler(() =>
 	loadStudioWorkspaceGit(),
+);
+
+export const getGenerationPlan = createServerFn({ method: "GET" }).handler(() =>
+	loadStudioGenerationPlan(),
 );
 
 export const renameWorkspace = createServerFn({ method: "POST" })
@@ -74,3 +80,18 @@ export const installWorkspacePlugins = createServerFn({
 	assertStudioWriteOrigin();
 	return installStudioPlugins();
 });
+
+export const generateWorkspaceFiles = createServerFn({
+	method: "POST",
+})
+	.validator(
+		z
+			.strictObject({
+				selectedTemplates: z.array(z.string().trim().min(1)).optional(),
+			})
+			.optional(),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return generateStudioWorkspace(data);
+	});

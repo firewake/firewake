@@ -24,13 +24,17 @@ export {
 	type PluginManifest,
 	type PluginNewCommands,
 	type PluginPackageInfo,
+	type PluginTemplateEntry,
 	parsePluginPackageJson,
 	pluginCommandsSchema,
 	pluginIdSchema,
 	pluginKindSchema,
 	pluginPackageJsonSchema,
+	pluginTemplateEntrySchema,
+	pluginTemplatesSchema,
 	readPluginPackage,
 	SUPPORTED_PACKAGE_MANAGERS,
+	templateScopeSchema,
 } from "./contract";
 export {
 	type CommandRenderIssue,
@@ -46,3 +50,26 @@ export {
 	type CreatePluginScaffoldResult,
 	createPluginScaffold,
 } from "./scaffold";
+export {
+	type EntityTemplateContext,
+	TEMPLATE_SCOPES,
+	type TemplateAttributeContext,
+	type TemplateEntityContext,
+	type TemplateRelationContext,
+	type TemplateRenderContext,
+	type TemplateScope,
+	type TemplateWorkspaceContext,
+	type WorkspaceTemplateContext,
+} from "./template-context";
+export {
+	type CompileTemplateResult,
+	compileTemplate,
+	type ReadPluginTemplateSourceResult,
+	type RenderTemplateStringResult,
+	readPluginTemplateSource,
+	renderTemplateString,
+	type TemplateRenderIssue,
+	type TemplateRenderIssueCode,
+	type ValidateTemplateSyntaxResult,
+	validateTemplateSyntax,
+} from "./template-render";
