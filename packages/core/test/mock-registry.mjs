@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { createGzip } from "node:zlib";
 import tar from "tar-stream";
 
-function createTarGz(packageJson) {
+function createTarGz(packageJson, extraFiles = {}) {
 	return new Promise((resolve, reject) => {
 		const pack = tar.pack();
 		const gzip = createGzip();
@@ -19,6 +19,10 @@ function createTarGz(packageJson) {
 			{ name: "package/package.json" },
 			`${JSON.stringify(packageJson, null, 2)}\n`,
 		);
+		for (const [relativePath, content] of Object.entries(extraFiles)) {
+			const normalized = relativePath.replace(/^\/+/, "");
+			pack.entry({ name: `package/${normalized}` }, content);
+		}
 		pack.finalize();
 	});
 }
@@ -87,10 +91,10 @@ export async function startMockRegistry() {
 
 	return {
 		url: baseUrl,
-		async publish(manifest) {
+		async publish(manifest, extraFiles) {
 			const name = String(manifest.name);
 			const version = String(manifest.version);
-			const tarball = await createTarGz(manifest);
+			const tarball = await createTarGz(manifest, extraFiles);
 			const shasum = createHash("sha1").update(tarball).digest("hex");
 			const integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
 

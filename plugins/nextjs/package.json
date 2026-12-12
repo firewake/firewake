@@ -1,6 +1,6 @@
 {
 	"name": "@firewake/plugin-nextjs",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Next.js App Router project-type plugin for Firewake.",
 	"license": "MIT",
 	"publishConfig": {
@@ -16,6 +16,7 @@
 	},
 	"homepage": "https://github.com/firewake/firewake#readme",
 	"files": [
+		"templates",
 		"README.md",
 		"LICENSE"
 	],
@@ -62,6 +63,22 @@
 					]
 				]
 			}
-		}
+		},
+		"templates": [
+			{
+				"id": "entity-types",
+				"scope": "entity",
+				"source": "templates/entity.ts.hbs",
+				"output": "src/generated/models/{{entity.name}}.ts",
+				"description": "TypeScript interface for each Firewake entity model"
+			},
+			{
+				"id": "entity-index",
+				"scope": "workspace",
+				"source": "templates/index.ts.hbs",
+				"output": "src/generated/models/index.ts",
+				"description": "Barrel export for all generated entity interfaces"
+			}
+		]
 	}
 }

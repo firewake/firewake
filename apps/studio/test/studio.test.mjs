@@ -39,22 +39,37 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 	const registry = await startMockRegistry();
 	t.after(() => registry.close());
 
-	await registry.publish({
-		name: "thirdparty-plugin-fake-type",
-		version: "1.0.0",
-		firewake: {
-			pluginVersion: 1,
-			id: "fake-type",
-			kind: "project-type",
-			displayName: "Fake Type",
-			description: "Test project-type plugin",
-			commands: {
-				new: {
-					default: [[process.execPath, "-e", "process.exit(0)"]],
+	await registry.publish(
+		{
+			name: "thirdparty-plugin-fake-type",
+			version: "1.0.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "fake-type",
+				kind: "project-type",
+				displayName: "Fake Type",
+				description: "Test project-type plugin",
+				commands: {
+					new: {
+						default: [[process.execPath, "-e", "process.exit(0)"]],
+					},
 				},
+				templates: [
+					{
+						id: "entity-types",
+						scope: "entity",
+						source: "templates/entity.ts.hbs",
+						output: "src/generated/{{entity.name}}.ts",
+						description: "Generated entity interface",
+					},
+				],
 			},
 		},
-	});
+		{
+			"templates/entity.ts.hbs":
+				"export interface {{pascalCase entity.name}} {}\n",
+		},
+	);
 
 	const created = await createWorkspace({
 		name: "studio-demo",
@@ -113,6 +128,7 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		assert.equal(homeRes.status, 200);
 		const homeHtml = await homeRes.text();
 		assert.match(homeHtml, /studio-demo/);
+		assert.match(homeHtml, /Generate/);
 		assert.match(homeHtml, /Fake Type/);
 		assert.match(homeHtml, /product/);
 		assert.match(homeHtml, /customer/);
@@ -162,6 +178,17 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		assert.match(diagramHtml, /Diagram/);
 		assert.match(diagramHtml, /2 entities/);
 		assert.match(diagramHtml, /2 relations/);
+
+		const generateRes = await fetch(`${studio.url}/generate`);
+		assert.equal(generateRes.status, 200);
+		const generateHtml = await generateRes.text();
+		assert.match(generateHtml, /Templates/);
+		assert.match(generateHtml, /entity-types/);
+		assert.match(generateHtml, /src\/generated\/\{\{entity\.name\}\}\.ts/);
+		assert.match(generateHtml, /Planned output/);
+		assert.match(generateHtml, /product\.ts/);
+		assert.match(generateHtml, /customer\.ts/);
+		assert.match(generateHtml, /Insert/);
 	} finally {
 		studio.close();
 		await studio.closed;
