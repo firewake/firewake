@@ -10,6 +10,7 @@ import {
 	loadStudioWorkspaceGit,
 	removeStudioPlugin,
 	saveStudioWorkspaceName,
+	saveStudioWorkspacePluginConfig,
 	updateStudioPlugin,
 } from "./workspace.server";
 
@@ -35,6 +36,19 @@ export const renameWorkspace = createServerFn({ method: "POST" })
 	.handler(({ data }) => {
 		assertStudioWriteOrigin();
 		return saveStudioWorkspaceName(data);
+	});
+
+export const saveWorkspacePluginConfig = createServerFn({ method: "POST" })
+	.validator(
+		z.strictObject({
+			pluginId: z.string().trim().min(1),
+			values: z.record(z.string().min(1), z.string().nullable()),
+			revision: z.string().regex(/^[a-f0-9]{64}$/),
+		}),
+	)
+	.handler(({ data }) => {
+		assertStudioWriteOrigin();
+		return saveStudioWorkspacePluginConfig(data);
 	});
 
 export const addWorkspacePlugin = createServerFn({ method: "POST" })

@@ -54,6 +54,10 @@ test("firewake generate produces files from @firewake/plugin-nextjs and plugin c
 		readFileSync(join(nextjsPluginDir, "package.json"), "utf8"),
 	);
 	await registry.publish(manifest, {
+		"templates/layout.tsx.hbs": readFileSync(
+			join(nextjsPluginDir, "templates", "layout.tsx.hbs"),
+			"utf8",
+		),
 		"templates/entity.ts.hbs": readFileSync(
 			join(nextjsPluginDir, "templates", "entity.ts.hbs"),
 			"utf8",
@@ -68,7 +72,7 @@ test("firewake generate produces files from @firewake/plugin-nextjs and plugin c
 	assert.equal(checkRes.status, 0, checkRes.stderr);
 	assert.match(
 		checkRes.stdout,
-		/Verified templates: entity-types, entity-index/,
+		/Verified templates: root-layout, entity-types, entity-index/,
 	);
 
 	const regEnv = { FIREWAKE_NPM_REGISTRY: registry.url };
@@ -85,28 +89,23 @@ test("firewake generate produces files from @firewake/plugin-nextjs and plugin c
 
 	const firstGen = await runCli(["generate"], projectDir);
 	assert.equal(firstGen.status, 0, firstGen.stderr);
+	assert.match(firstGen.stdout, /created src\/app\/layout\.tsx/);
+	assert.match(firstGen.stdout, /created src\/models\/order-item\.ts/);
+	assert.match(firstGen.stdout, /created src\/models\/index\.ts/);
+	assert.match(firstGen.stdout, /Generated 3 files from 1 plugin\./);
+	assert.equal(existsSync(join(projectDir, "src/app/layout.tsx")), true);
 	assert.match(
-		firstGen.stdout,
-		/created src\/generated\/models\/order-item\.ts/,
+		readFileSync(join(projectDir, "src/app/layout.tsx"), "utf8"),
+		/title: "shop",/,
 	);
-	assert.match(firstGen.stdout, /created src\/generated\/models\/index\.ts/);
-	assert.match(firstGen.stdout, /Generated 2 files from 1 plugin\./);
-	assert.equal(
-		existsSync(join(projectDir, "src/generated/models/order-item.ts")),
-		true,
-	);
+	assert.equal(existsSync(join(projectDir, "src/models/order-item.ts")), true);
 	assert.match(
-		readFileSync(
-			join(projectDir, "src/generated/models/order-item.ts"),
-			"utf8",
-		),
+		readFileSync(join(projectDir, "src/models/order-item.ts"), "utf8"),
 		/export interface OrderItem \{/,
 	);
 
 	const secondGen = await runCli(["generate"], projectDir);
 	assert.equal(secondGen.status, 0, secondGen.stderr);
-	assert.match(
-		secondGen.stdout,
-		/updated src\/generated\/models\/order-item\.ts/,
-	);
+	assert.match(secondGen.stdout, /updated src\/app\/layout\.tsx/);
+	assert.match(secondGen.stdout, /updated src\/models\/order-item\.ts/);
 });

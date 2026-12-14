@@ -1,12 +1,15 @@
 import type {
+	PluginPackageInfo,
 	TemplateAttributeContext,
 	TemplateEntityContext,
+	TemplatePluginConfigValues,
 	TemplateRelationContext,
 	WorkspaceTemplateContext,
 } from "@firewake/sdk";
 
 import type { LoadedModel } from "../models/load-models";
 import type { LoadedWorkspace } from "../workspace/load-workspace";
+import { resolvePluginConfigValues } from "../workspace/plugin-config";
 
 function mapEntityContext(model: LoadedModel): TemplateEntityContext {
 	const attributes: TemplateAttributeContext[] = Object.entries(
@@ -58,9 +61,30 @@ function mapEntityContext(model: LoadedModel): TemplateEntityContext {
 	};
 }
 
+function mapPluginsContext(
+	workspace: LoadedWorkspace,
+	plugins: readonly PluginPackageInfo[],
+): Record<string, TemplatePluginConfigValues> {
+	const configuredPlugins = workspace.config.plugins ?? {};
+	const result: Record<string, TemplatePluginConfigValues> = {};
+
+	for (const plugin of plugins) {
+		const fields = plugin.manifest.config?.fields;
+		if (fields === undefined || fields.length === 0) continue;
+
+		result[plugin.manifest.id] = resolvePluginConfigValues(
+			fields,
+			configuredPlugins[plugin.manifest.id],
+		);
+	}
+
+	return result;
+}
+
 export function buildWorkspaceTemplateContext(
 	workspace: LoadedWorkspace,
 	models: readonly LoadedModel[],
+	plugins: readonly PluginPackageInfo[] = [],
 ): WorkspaceTemplateContext {
 	const entities = [...models]
 		.sort((left, right) => left.name.localeCompare(right.name, "en"))
@@ -71,6 +95,7 @@ export function buildWorkspaceTemplateContext(
 			name: workspace.config.name,
 			schemaVersion: workspace.config.schemaVersion,
 			type: workspace.config.type ?? null,
+			plugins: mapPluginsContext(workspace, plugins),
 		},
 		entities,
 	};

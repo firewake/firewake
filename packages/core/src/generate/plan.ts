@@ -6,7 +6,6 @@ import {
 	type PluginKind,
 	type PluginPackageInfo,
 	type PluginTemplateEntry,
-	readPluginPackage,
 	readPluginTemplateSource,
 	type TemplateRenderContext,
 	type TemplateScope,
@@ -19,11 +18,7 @@ import {
 	type ModelIssue,
 	type ModelIssueCode,
 } from "../models/load-models";
-import {
-	installedPluginDirectory,
-	isPluginInstalled,
-	readToolingDependencies,
-} from "../plugins/project-tooling";
+import { scanInstalledPlugins } from "../plugins/scan-plugins";
 import {
 	loadWorkspace,
 	type WorkspaceIssue,
@@ -168,47 +163,44 @@ async function loadDeclaredPlugins(
 	| { success: true; plugins: LoadedPlugin[] }
 	| { success: false; issues: GenerationIssue[] }
 > {
-	const toolingResult = await readToolingDependencies(rootDir);
-	if (!toolingResult.success) {
+	const scan = await scanInstalledPlugins(rootDir, {
+		...(activeType !== undefined ? { activeTypeFirst: activeType } : {}),
+	});
+	if (!scan.success) {
 		return {
 			success: false,
-			issues: [{ code: "PLUGIN_INVALID", message: toolingResult.message }],
+			issues: [{ code: "PLUGIN_INVALID", message: scan.message }],
 		};
 	}
-
-	const pluginNames = Object.keys(toolingResult.dependencies).sort(
-		(left, right) => {
-			if (left === activeType) return -1;
-			if (right === activeType) return 1;
-			return left.localeCompare(right, "en");
-		},
-	);
 
 	const issues: GenerationIssue[] = [];
 	const plugins: LoadedPlugin[] = [];
 
-	for (const packageName of pluginNames) {
-		if (!(await isPluginInstalled(rootDir, packageName))) {
+	for (const entry of scan.entries) {
+		if (entry.status === "missing") {
 			issues.push({
 				code: "PLUGIN_NOT_INSTALLED",
-				message: `Plugin "${packageName}" is declared in firewake/package.json but not installed.`,
+				message: `Plugin "${entry.packageName}" is declared in firewake/package.json but not installed.`,
 			});
 			continue;
 		}
 
-		const pluginDir = installedPluginDirectory(rootDir, packageName);
-		const pkgResult = await readPluginPackage(pluginDir);
-		if (!pkgResult.success) {
-			for (const issue of pkgResult.issues) {
-				issues.push({
-					code: issue.code,
-					message: `${packageName}: ${issue.message}`,
-				});
-			}
+		if (entry.status === "invalid") {
+			issues.push({
+				code: "PLUGIN_INVALID",
+				message: `${entry.packageName}: ${entry.message}`,
+			});
 			continue;
 		}
 
-		plugins.push({ pluginDir, info: pkgResult.plugin });
+		plugins.push({ pluginDir: entry.pluginDir, info: entry.info });
+	}
+
+	for (const [pluginId, packages] of scan.duplicateIds) {
+		issues.push({
+			code: "PLUGIN_INVALID",
+			message: `Plugin id "${pluginId}" is declared by multiple packages: ${packages.join(", ")}.`,
+		});
 	}
 
 	return issues.length > 0
@@ -419,6 +411,7 @@ export async function planGeneration(
 	const workspaceContext = buildWorkspaceTemplateContext(
 		workspaceResult.workspace,
 		modelsResult.models,
+		pluginsResult.plugins.map((entry) => entry.info),
 	);
 
 	const templates: PlannedTemplateSummary[] = [];

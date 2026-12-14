@@ -1,3 +1,7 @@
+export type {
+	PluginConfigContract,
+	PluginConfigField,
+} from "@firewake/sdk";
 export {
 	detectPackageManager,
 	isSupportedPackageManager,
@@ -135,6 +139,15 @@ export {
 	type ResolvePluginSpecResult,
 	resolvePluginSpec,
 } from "./plugins/resolve-spec";
+export {
+	findInstalledPluginById,
+	type InstalledPluginEntry,
+	type InvalidPluginEntry,
+	type MissingPluginEntry,
+	type PluginScanResult,
+	type ScannedPluginEntry,
+	scanInstalledPlugins,
+} from "./plugins/scan-plugins";
 export type {
 	CreateWorkspaceIssue,
 	CreateWorkspaceIssueCode,
@@ -143,7 +156,6 @@ export type {
 	CreateWorkspaceStage,
 } from "./workspace/create-workspace";
 export { createWorkspace } from "./workspace/create-workspace";
-
 export type {
 	LoadedWorkspace,
 	LoadWorkspaceResult,
@@ -156,17 +168,30 @@ export {
 	readWorkspaceSnapshot,
 } from "./workspace/load-workspace";
 export {
+	buildPluginConfigPatch,
+	isPluginConfigComplete,
+	type PluginConfigPatchIssue,
+	type ResolvedPluginConfigValues,
+	resolvePluginConfigValues,
+} from "./workspace/plugin-config";
+export {
 	type UpdateWorkspaceIssue,
 	type UpdateWorkspaceNameOptions,
 	type UpdateWorkspaceNameResult,
 	type UpdateWorkspaceOptions,
+	type UpdateWorkspacePluginConfigOptions,
+	type UpdateWorkspacePluginConfigResult,
 	type UpdateWorkspaceResult,
 	updateWorkspace,
 	updateWorkspaceName,
+	updateWorkspacePluginConfig,
 	type WorkspacePatchOperation,
 } from "./workspace/update-workspace";
 export {
 	type WorkspaceConfig,
+	type WorkspacePluginConfigValue,
+	type WorkspacePluginConfigValues,
+	type WorkspacePluginsConfig,
 	workspaceSchema,
 	workspaceTypeSchema,
 } from "./workspace/workspace.schema";

@@ -195,9 +195,56 @@ Before running `npm publish` (or `pnpm publish`):
 | `displayName`   | Yes                    | Human-readable display name shown in CLI and Studio.                                                                                                 |
 | `description`   | No                     | Short summary of the plugin.                                                                                                                         |
 | `commands.new`  | Yes for `project-type` | Object with `default` (required) and optional `npm`, `pnpm`, `yarn`, `bun` overrides. Each entry is an array of `argv` string arrays (`string[][]`). |
+| `config`        | No                     | Optional declarative workspace configuration fields stored under `plugins.<id>` in `firewake/firewake.yaml` and rendered in Studio.                  |
 | `templates`     | No                     | Optional array of declarative Handlebars file templates rendered by `firewake generate` and Studio.                                                  |
 
 Unknown keys inside `firewake` are ignored at runtime so future contract versions can add optional fields without breaking older Firewake releases.
+
+### Workspace configuration fields (`firewake.config`)
+
+Both `project-type` and `integration` plugins can declare workspace-level configuration fields in `package.json#firewake.config.fields`. Values are stored under `plugins.<plugin-id>` in `firewake/firewake.yaml`. Loading `firewake.yaml` is lenient (unknown plugin keys are kept so clones and removed plugins never unload a workspace). Writes via Studio/API validate field keys and values against the installed plugin manifest. Resolved values (with defaults) are exposed to templates as `workspace.plugins.<plugin-id>.<key>`, and rendered as editable form fields in Firewake Studio when `studio.placement` is configured:
+
+```json
+{
+	"firewake": {
+		"pluginVersion": 1,
+		"id": "nextjs",
+		"kind": "project-type",
+		"displayName": "Next.js",
+		"config": {
+			"fields": [
+				{
+					"key": "title",
+					"type": "string",
+					"label": "Page title",
+					"description": "Default document title shown in browser tabs.",
+					"placeholder": "My Next.js App",
+					"required": false,
+					"studio": { "placement": "project" }
+				},
+				{
+					"key": "description",
+					"type": "text",
+					"label": "Meta description",
+					"required": false,
+					"studio": { "placement": "project" }
+				}
+			]
+		}
+	}
+}
+```
+
+| Field              | Required | Description                                                                                                       |
+| ------------------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `key`              | Yes      | Unique field key within the plugin (`^[a-z][a-zA-Z0-9_-]*$`).                                                     |
+| `type`             | Yes      | `"string"` (single-line input) or `"text"` (multi-line textarea).                                                 |
+| `label`            | Yes      | Human-readable label displayed in Studio forms and validation messages.                                           |
+| `description`      | No       | Optional helper text shown beneath the label in Studio.                                                           |
+| `placeholder`      | No       | Optional placeholder shown inside the Studio input.                                                               |
+| `required`         | No       | When `true`, a non-empty value must resolve (default `false`). A declared `default` satisfies this when the key is unset or cleared. |
+| `default`          | No       | Optional non-empty fallback injected into template context / Studio when the field is unset or whitespace-only.   |
+| `studio.placement` | No       | Where Studio renders the field. Currently supports `"project"` (the **Project** route).                           |
 
 ### File templates (`firewake.templates`)
 
@@ -213,17 +260,24 @@ Both `project-type` and `integration` plugins can declare Handlebars templates i
 		"displayName": "Next.js",
 		"templates": [
 			{
+				"id": "root-layout",
+				"scope": "workspace",
+				"source": "templates/layout.tsx.hbs",
+				"output": "src/app/layout.tsx",
+				"description": "Next.js App Router root layout with configured metadata"
+			},
+			{
 				"id": "entity-types",
 				"scope": "entity",
 				"source": "templates/entity.ts.hbs",
-				"output": "src/generated/models/{{entity.name}}.ts",
+				"output": "src/models/{{entity.name}}.ts",
 				"description": "TypeScript interface for each entity model"
 			},
 			{
 				"id": "entity-index",
 				"scope": "workspace",
 				"source": "templates/index.ts.hbs",
-				"output": "src/generated/models/index.ts"
+				"output": "src/models/index.ts"
 			}
 		]
 	}
@@ -243,7 +297,8 @@ Both `project-type` and `integration` plugins can declare Handlebars templates i
 Templates are rendered with Handlebars (`strict: true`, `noEscape: true`). All documented fields are always present on each context object (optional values are `null`), so `{{#if description}}` works cleanly while typos fail strictly with `TEMPLATE_RENDER_ERROR`.
 
 - **`workspace` scope** receives `{ workspace, entities }`:
-  - `workspace`: `{ name, schemaVersion, type }`
+  - `workspace`: `{ name, schemaVersion, type, plugins }`
+    - `plugins`: map keyed by installed plugin `id`; each declared config field key is always present (configured YAML value, field `default`, or `null`)
   - `entities`: sorted array of `{ name, description, attributes, relations, relationTargets }`
     - `attributes`: sorted array of `{ name, type, required, unique, description, values, default }`
     - `relations`: sorted array of `{ name, type, target, required, inverse, onDelete, through, description }`

@@ -20,6 +20,21 @@ export type PackageManager = (typeof SUPPORTED_PACKAGE_MANAGERS)[number];
 
 export const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
+export const PLUGIN_CONFIG_FIELD_TYPES = ["string", "text"] as const;
+export type PluginConfigFieldType = (typeof PLUGIN_CONFIG_FIELD_TYPES)[number];
+
+export const PLUGIN_CONFIG_STUDIO_PLACEMENTS = ["project"] as const;
+export type PluginConfigStudioPlacement =
+	(typeof PLUGIN_CONFIG_STUDIO_PLACEMENTS)[number];
+
+export const PLUGIN_CONFIG_FIELD_KEY_PATTERN = /^[a-z][a-zA-Z0-9_-]*$/;
+
+const RESERVED_CONFIG_FIELD_KEYS = new Set([
+	"__proto__",
+	"constructor",
+	"prototype",
+]);
+
 export const COMMAND_CONTEXT_KEYS = [
 	"projectName",
 	"project-name",
@@ -105,6 +120,81 @@ export interface PluginTemplateEntry {
 	description?: string;
 }
 
+export const pluginConfigFieldKeySchema = z
+	.string()
+	.regex(
+		PLUGIN_CONFIG_FIELD_KEY_PATTERN,
+		"Config field key must start with a lowercase letter and contain only letters, digits, underscores, or hyphens (e.g. 'title').",
+	)
+	.refine(
+		(key) => !RESERVED_CONFIG_FIELD_KEYS.has(key),
+		"Config field key must not use a reserved JavaScript property name.",
+	);
+
+export const pluginConfigFieldTypeSchema = z.enum(PLUGIN_CONFIG_FIELD_TYPES);
+
+export const pluginConfigStudioPlacementSchema = z.enum(
+	PLUGIN_CONFIG_STUDIO_PLACEMENTS,
+);
+
+export const pluginConfigFieldStudioSchema = z.looseObject({
+	placement: pluginConfigStudioPlacementSchema,
+});
+
+export interface PluginConfigFieldStudio {
+	placement: PluginConfigStudioPlacement;
+}
+
+export const pluginConfigFieldSchema = z.looseObject({
+	key: pluginConfigFieldKeySchema,
+	type: pluginConfigFieldTypeSchema,
+	label: z.string().trim().min(1, "Field label must not be empty."),
+	description: z
+		.string()
+		.trim()
+		.min(1, "description must not be empty.")
+		.optional(),
+	placeholder: z
+		.string()
+		.trim()
+		.min(1, "placeholder must not be empty.")
+		.optional(),
+	required: z.boolean().optional(),
+	default: z.string().trim().min(1, "default must not be empty.").optional(),
+	studio: pluginConfigFieldStudioSchema.optional(),
+});
+
+export interface PluginConfigField {
+	key: string;
+	type: PluginConfigFieldType;
+	label: string;
+	description?: string;
+	placeholder?: string;
+	required?: boolean;
+	default?: string;
+	studio?: PluginConfigFieldStudio;
+}
+
+export const pluginConfigSchema = z.looseObject({
+	fields: z.array(pluginConfigFieldSchema).superRefine((fields, ctx) => {
+		const seen = new Set<string>();
+		for (const [index, field] of fields.entries()) {
+			if (seen.has(field.key)) {
+				ctx.addIssue({
+					code: "custom",
+					path: [index, "key"],
+					message: `Duplicate config field key "${field.key}".`,
+				});
+			}
+			seen.add(field.key);
+		}
+	}),
+});
+
+export interface PluginConfigContract {
+	fields: PluginConfigField[];
+}
+
 export const firewakePluginBlockSchema = z.looseObject({
 	pluginVersion: z.literal(PLUGIN_VERSION),
 	id: pluginIdSchema,
@@ -117,6 +207,7 @@ export const firewakePluginBlockSchema = z.looseObject({
 		.optional(),
 	commands: pluginCommandsSchema.optional(),
 	templates: pluginTemplatesSchema.optional(),
+	config: pluginConfigSchema.optional(),
 });
 
 export function isValidNpmPackageName(name: string): boolean {
@@ -161,6 +252,7 @@ export interface PluginManifest {
 	description?: string;
 	commands?: PluginCommands;
 	templates?: PluginTemplateEntry[];
+	config?: PluginConfigContract;
 }
 
 export interface PluginPackageInfo {
@@ -252,6 +344,32 @@ export function parsePluginPackageJson(raw: unknown): ParsePluginPackageResult {
 									? { description: entry.description }
 									: {}),
 							})),
+						}
+					: {}),
+				...(firewake.config !== undefined
+					? {
+							config: {
+								fields: firewake.config.fields.map((field) => ({
+									key: field.key,
+									type: field.type,
+									label: field.label,
+									...(field.description !== undefined
+										? { description: field.description }
+										: {}),
+									...(field.placeholder !== undefined
+										? { placeholder: field.placeholder }
+										: {}),
+									...(field.required !== undefined
+										? { required: field.required }
+										: {}),
+									...(field.default !== undefined
+										? { default: field.default }
+										: {}),
+									...(field.studio !== undefined
+										? { studio: { placement: field.studio.placement } }
+										: {}),
+								})),
+							},
 						}
 					: {}),
 			},

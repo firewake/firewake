@@ -29,10 +29,21 @@ export const workspaceTypeSchema = z.string().superRefine((value, context) => {
 	}
 });
 
+/**
+ * Load/write schema for firewake.yaml.
+ * Plugin config is intentionally lenient: unknown plugin ids and field keys are
+ * preserved so clones, hand-edits, and removed plugins never unload a workspace.
+ * Field-level validation happens only when writing via updateWorkspacePluginConfig.
+ */
 export const workspaceSchema = z.strictObject({
 	schemaVersion: z.literal(1),
 	name: workspaceNameSchema,
 	type: workspaceTypeSchema.optional(),
+	plugins: z.record(z.string(), z.record(z.string(), z.string())).optional(),
 });
 
-export type WorkspaceConfig = z.infer<typeof workspaceSchema>;
+/** Plugin config values are always strings in firewake.yaml. */
+export type WorkspaceConfig = z.output<typeof workspaceSchema>;
+export type WorkspacePluginsConfig = NonNullable<WorkspaceConfig["plugins"]>;
+export type WorkspacePluginConfigValues = WorkspacePluginsConfig[string];
+export type WorkspacePluginConfigValue = WorkspacePluginConfigValues[string];

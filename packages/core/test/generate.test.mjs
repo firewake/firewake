@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,7 +17,10 @@ import {
 	createModel,
 	createWorkspace,
 	generateWorkspace,
+	loadWorkspace,
 	planGeneration,
+	readWorkspaceSnapshot,
+	updateWorkspacePluginConfig,
 	upsertModelAttribute,
 	upsertModelRelation,
 } from "../dist/index.mjs";
@@ -31,6 +41,10 @@ function loadNextjsPluginFixture() {
 		readFileSync(join(nextjsPluginDir, "package.json"), "utf8"),
 	);
 	const files = {
+		"templates/layout.tsx.hbs": readFileSync(
+			join(nextjsPluginDir, "templates", "layout.tsx.hbs"),
+			"utf8",
+		),
 		"templates/entity.ts.hbs": readFileSync(
 			join(nextjsPluginDir, "templates", "entity.ts.hbs"),
 			"utf8",
@@ -85,18 +99,27 @@ test("generateWorkspace renders workspace and entity templates from project-type
 	assert.equal(created.success, true, JSON.stringify(created, null, 2));
 	const root = join(base, "gen-demo");
 
-	// With 0 models: only workspace-scoped template runs.
+	// With 0 models: only workspace-scoped templates run (layout + empty barrel).
 	const initial = await generateWorkspace({ rootDirectory: root });
 	assert.equal(initial.success, true, JSON.stringify(initial, null, 2));
 	if (initial.success) {
 		assert.deepEqual(
 			initial.files.map((file) => file.relativePath),
-			["src/generated/models/index.ts"],
+			["src/app/layout.tsx", "src/models/index.ts"],
 		);
 		assert.equal(initial.files[0]?.existedBefore, false);
+		assert.equal(initial.files[1]?.existedBefore, false);
 	}
 	assert.match(
-		readFileSync(join(root, "src/generated/models/index.ts"), "utf8"),
+		readFileSync(join(root, "src/app/layout.tsx"), "utf8"),
+		/title: "gen-demo",/,
+	);
+	assert.doesNotMatch(
+		readFileSync(join(root, "src/app/layout.tsx"), "utf8"),
+		/description:/,
+	);
+	assert.match(
+		readFileSync(join(root, "src/models/index.ts"), "utf8"),
 		/export \{\};/,
 	);
 
@@ -184,20 +207,21 @@ test("generateWorkspace renders workspace and entity templates from project-type
 		assert.deepEqual(
 			generated.files.map((file) => file.relativePath),
 			[
-				"src/generated/models/blog-post.ts",
-				"src/generated/models/user.ts",
-				"src/generated/models/index.ts",
+				"src/app/layout.tsx",
+				"src/models/blog-post.ts",
+				"src/models/user.ts",
+				"src/models/index.ts",
 				"docs/MODELS.md",
 			],
 		);
 		const indexFile = generated.files.find(
-			(file) => file.relativePath === "src/generated/models/index.ts",
+			(file) => file.relativePath === "src/models/index.ts",
 		);
 		assert.equal(indexFile?.existedBefore, true);
 	}
 
 	const blogPostTs = readFileSync(
-		join(root, "src/generated/models/blog-post.ts"),
+		join(root, "src/models/blog-post.ts"),
 		"utf8",
 	);
 	// Deduplicated User import, no self-import for blog-post.
@@ -213,10 +237,7 @@ test("generateWorkspace renders workspace and entity templates from project-type
 	assert.match(blogPostTs, /reviewer\?: User;/);
 	assert.match(blogPostTs, /parent\?: BlogPost;/);
 
-	const indexTs = readFileSync(
-		join(root, "src/generated/models/index.ts"),
-		"utf8",
-	);
+	const indexTs = readFileSync(join(root, "src/models/index.ts"), "utf8");
 	assert.match(indexTs, /export type \{ BlogPost \} from "\.\/blog-post";/);
 	assert.match(indexTs, /export type \{ User \} from "\.\/user";/);
 
@@ -395,12 +416,182 @@ test("planGeneration and generateWorkspace respect selectedTemplates filter", as
 	});
 	assert.equal(onlyIndex.success, true);
 	if (onlyIndex.success) {
-		assert.equal(onlyIndex.templates.length, 2);
+		assert.equal(onlyIndex.templates.length, 3);
 		assert.deepEqual(
 			onlyIndex.files.map((file) => file.relativePath),
-			["src/generated/models/index.ts"],
+			["src/models/index.ts"],
 		);
 	}
-	assert.equal(existsSync(join(root, "src/generated/models/index.ts")), true);
-	assert.equal(existsSync(join(root, "src/generated/models/order.ts")), false);
+	assert.equal(existsSync(join(root, "src/models/index.ts")), true);
+	assert.equal(existsSync(join(root, "src/models/order.ts")), false);
+	assert.equal(existsSync(join(root, "src/app/layout.tsx")), false);
+});
+
+test("plugin config fields validate, patch firewake.yaml, and inject into layout.tsx generation", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	const nextjs = loadNextjsPluginFixture();
+	await registry.publish(nextjs.manifest, nextjs.files);
+
+	const created = await createWorkspace({
+		name: "bakery",
+		parentDirectory: base,
+		type: "@firewake/plugin-nextjs",
+		registry: registry.url,
+		noScaffold: true,
+	});
+	assert.equal(created.success, true, JSON.stringify(created, null, 2));
+	const root = join(base, "bakery");
+
+	// Simulate an existing create-next-app layout.tsx that generate must overwrite directly.
+	mkdirSync(join(root, "src", "app"), { recursive: true });
+	writeFileSync(
+		join(root, "src", "app", "layout.tsx"),
+		'export const metadata = { title: "Create Next App" };\n',
+	);
+
+	// Preserve a top comment in firewake.yaml across plugin config patches.
+	const yamlPath = join(root, "firewake", "firewake.yaml");
+	writeFileSync(
+		yamlPath,
+		`# Workspace config\n${readFileSync(yamlPath, "utf8")}`,
+	);
+
+	const initialSnapshot = await readWorkspaceSnapshot(root);
+	assert.equal(initialSnapshot.success, true);
+	const initialRevision = initialSnapshot.success
+		? initialSnapshot.revision
+		: "";
+
+	// Save title and description under plugins.nextjs.
+	const saved = await updateWorkspacePluginConfig({
+		rootDirectory: root,
+		pluginId: "nextjs",
+		values: {
+			title: "My Bakery",
+			description: "Fresh sourdough daily",
+		},
+		revision: initialRevision,
+	});
+	assert.equal(saved.success, true, JSON.stringify(saved, null, 2));
+	if (saved.success) {
+		assert.deepEqual(saved.config.plugins, {
+			nextjs: {
+				title: "My Bakery",
+				description: "Fresh sourdough daily",
+			},
+		});
+	}
+	assert.match(readFileSync(yamlPath, "utf8"), /^# Workspace config\n/);
+
+	// Stale revision is rejected with WORKSPACE_CHANGED.
+	const staleSave = await updateWorkspacePluginConfig({
+		rootDirectory: root,
+		pluginId: "nextjs",
+		values: { title: "Stale" },
+		revision: initialRevision,
+	});
+	assert.equal(staleSave.success, false);
+	if (!staleSave.success) {
+		assert.equal(staleSave.issues[0]?.code, "WORKSPACE_CHANGED");
+	}
+
+	// Unknown field key is rejected with INVALID_SCHEMA.
+	const currentRevision = saved.success ? saved.revision : "";
+	const unknownField = await updateWorkspacePluginConfig({
+		rootDirectory: root,
+		pluginId: "nextjs",
+		values: { bogusKey: "nope" },
+		revision: currentRevision,
+	});
+	assert.equal(unknownField.success, false);
+	if (!unknownField.success) {
+		assert.equal(unknownField.issues[0]?.code, "INVALID_SCHEMA");
+	}
+
+	// Unknown plugin id is rejected with PLUGIN_NOT_FOUND.
+	const unknownPlugin = await updateWorkspacePluginConfig({
+		rootDirectory: root,
+		pluginId: "nonexistent",
+		values: { title: "nope" },
+		revision: currentRevision,
+	});
+	assert.equal(unknownPlugin.success, false);
+	if (!unknownPlugin.success) {
+		assert.equal(unknownPlugin.issues[0]?.code, "PLUGIN_NOT_FOUND");
+	}
+
+	// Generate overwrites src/app/layout.tsx with configured title and description.
+	const generated = await generateWorkspace({ rootDirectory: root });
+	assert.equal(generated.success, true, JSON.stringify(generated, null, 2));
+	if (generated.success) {
+		const layoutFile = generated.files.find(
+			(file) => file.relativePath === "src/app/layout.tsx",
+		);
+		assert.equal(layoutFile?.existedBefore, true);
+	}
+	const layoutTsx = readFileSync(join(root, "src/app/layout.tsx"), "utf8");
+	assert.match(layoutTsx, /export const metadata: Metadata = \{/);
+	assert.match(layoutTsx, /title: "My Bakery",/);
+	assert.match(layoutTsx, /description: "Fresh sourdough daily",/);
+	assert.match(layoutTsx, /import "\.\/globals\.css";/);
+	assert.match(
+		layoutTsx,
+		/\$\{geistSans\.variable\} \$\{geistMono\.variable\}/,
+	);
+
+	// Clearing all optional fields prunes plugins.nextjs and plugins cleanly from YAML.
+	const cleared = await updateWorkspacePluginConfig({
+		rootDirectory: root,
+		pluginId: "nextjs",
+		values: { title: "", description: "" },
+		revision: currentRevision,
+	});
+	assert.equal(cleared.success, true, JSON.stringify(cleared, null, 2));
+	if (cleared.success) {
+		assert.equal(cleared.config.plugins, undefined);
+	}
+	assert.doesNotMatch(readFileSync(yamlPath, "utf8"), /^plugins:/m);
+
+	// Clearing already-absent keys is a no-op (delete must not throw).
+	const clearAgain = await updateWorkspacePluginConfig({
+		rootDirectory: root,
+		pluginId: "nextjs",
+		values: { title: "  ", description: "" },
+		revision: cleared.success ? cleared.revision : "",
+	});
+	assert.equal(clearAgain.success, true, JSON.stringify(clearAgain, null, 2));
+
+	// Hand-edited unknown plugin keys load leniently (orphans never unload a workspace).
+	const validYaml = readFileSync(yamlPath, "utf8");
+	writeFileSync(yamlPath, `${validYaml}plugins:\n  other:\n    foo: bar\n`);
+	const orphanLoaded = await loadWorkspace(root);
+	assert.equal(
+		orphanLoaded.success,
+		true,
+		JSON.stringify(orphanLoaded, null, 2),
+	);
+	if (orphanLoaded.success) {
+		assert.deepEqual(orphanLoaded.workspace.config.plugins?.other, {
+			foo: "bar",
+		});
+	}
+
+	// When node_modules is absent (fresh clone before `firewake install`), configured plugins.* loads cleanly.
+	writeFileSync(
+		yamlPath,
+		`${validYaml}plugins:\n  nextjs:\n    title: Cloned Bakery\n`,
+	);
+	rmSync(join(root, "firewake", "node_modules"), {
+		force: true,
+		recursive: true,
+	});
+	const clonedLoaded = await loadWorkspace(root);
+	assert.equal(
+		clonedLoaded.success,
+		true,
+		JSON.stringify(clonedLoaded, null, 2),
+	);
 });

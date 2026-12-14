@@ -9,6 +9,7 @@ import {
 	removePlugin,
 	updatePlugin,
 	updateWorkspaceName,
+	updateWorkspacePluginConfig,
 } from "@firewake/core";
 import { getRequest } from "@tanstack/react-start/server";
 import { readWorkspaceGit } from "./workspace-git.server";
@@ -91,6 +92,17 @@ export function saveStudioWorkspaceName(data: {
 	revision: string;
 }) {
 	return updateWorkspaceName({ ...data, rootDirectory: projectRoot() });
+}
+
+export function saveStudioWorkspacePluginConfig(data: {
+	pluginId: string;
+	values: Record<string, string | null>;
+	revision: string;
+}) {
+	return updateWorkspacePluginConfig({
+		...data,
+		rootDirectory: projectRoot(),
+	});
 }
 
 export function addStudioPlugin(data: { spec: string }) {

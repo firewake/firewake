@@ -87,18 +87,22 @@ bundled with Studio and do not require a CDN.
 
 ## Roadmap (incremental, not implemented yet)
 
-1. **Plugin fields and schemas:** Zod fields contributed by plugins, isolated
-   host process, `firewake sync`, committed JSON Schema artifact for editor
-   linting, and Ajv validation in `firewake validate`.
-2. **Schema-driven Studio forms:** Custom shadcn form renderer backed by the
-   merged JSON Schema artifact with comment-preserving YAML patch saves.
+1. **Plugin fields and schemas** _(partially implemented)_: declarative workspace
+   config fields (`package.json#firewake.config.fields`) stored under
+   `plugins.<id>` in `firewake/firewake.yaml` (lenient load, strict write) are
+   implemented; Zod-from-JS plugins, isolated host process, `firewake sync`,
+   committed JSON Schema artifact for editor linting, and Ajv validation in
+   `firewake validate` remain planned.
+2. **Schema-driven Studio forms** _(partially implemented)_: Studio renders
+   declarative plugin `string`/`text` fields placed on `/project` with
+   comment-preserving YAML patch saves; a full merged JSON Schema form
+   renderer and additional placement targets remain planned.
 3. **Integration plugin capabilities** and activation in `firewake.yaml`.
 4. **File templates:** Handlebars templates from plugins with project-level
    overrides under `firewake/templates/<plugin-id>/`.
-5. **Models and code generation** _(partially implemented)_: basic entity models
-   under `firewake/models/` (YAML load, strict Zod schema + `composeModelSchema`,
-   CLI `model create`/`validate`, and Studio `/models` CRUD) are implemented;
-   relations, ORM visualization in Studio, `firewake generate`, and plugin
-   actions/hooks remain planned.
+5. **Models and code generation** _(partially implemented)_: entity models
+   under `firewake/models/`, relations, diagram visualization, and
+   `firewake generate` / Studio `/generate` are implemented; plugin runtime
+   actions and hooks remain planned.
 6. **Plugin UI extensions:** Isolated custom editors served locally by Studio
    (for example via a sandboxed iframe).

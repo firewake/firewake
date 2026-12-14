@@ -1,6 +1,6 @@
 {
 	"name": "@firewake/plugin-nextjs",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Next.js App Router project-type plugin for Firewake.",
 	"license": "MIT",
 	"publishConfig": {
@@ -64,19 +64,52 @@
 				]
 			}
 		},
+		"config": {
+			"fields": [
+				{
+					"key": "title",
+					"type": "string",
+					"label": "Page title",
+					"description": "Default document title shown in browser tabs and metadata. Falls back to the project name when empty.",
+					"placeholder": "My Next.js App",
+					"required": false,
+					"studio": {
+						"placement": "project"
+					}
+				},
+				{
+					"key": "description",
+					"type": "text",
+					"label": "Meta description",
+					"description": "Default metadata description used by search engines and link previews.",
+					"placeholder": "Describe your application",
+					"required": false,
+					"studio": {
+						"placement": "project"
+					}
+				}
+			]
+		},
 		"templates": [
+			{
+				"id": "root-layout",
+				"scope": "workspace",
+				"source": "templates/layout.tsx.hbs",
+				"output": "src/app/layout.tsx",
+				"description": "Next.js App Router root layout with configured page title and metadata"
+			},
 			{
 				"id": "entity-types",
 				"scope": "entity",
 				"source": "templates/entity.ts.hbs",
-				"output": "src/generated/models/{{entity.name}}.ts",
+				"output": "src/models/{{entity.name}}.ts",
 				"description": "TypeScript interface for each Firewake entity model"
 			},
 			{
 				"id": "entity-index",
 				"scope": "workspace",
 				"source": "templates/index.ts.hbs",
-				"output": "src/generated/models/index.ts",
+				"output": "src/models/index.ts",
 				"description": "Barrel export for all generated entity interfaces"
 			}
 		]

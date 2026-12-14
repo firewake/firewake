@@ -5,7 +5,8 @@ import { loadYamlFile } from "../yaml/load-yaml-file";
 import type { YamlIssue } from "../yaml/parse-yaml";
 import { yamlRevision } from "../yaml/update-yaml-file";
 
-import { type WorkspaceConfig, workspaceSchema } from "./workspace.schema";
+import type { WorkspaceConfig } from "./workspace.schema";
+import { workspaceSchema } from "./workspace.schema";
 import { workspaceConfigPath } from "./workspace-paths";
 
 export type WorkspaceIssueCode = YamlIssue["code"] | "PLUGIN_NOT_DECLARED";
@@ -49,7 +50,6 @@ export async function readWorkspaceSnapshot(
 	const rootDirectory = resolve(directory);
 
 	const configPath = workspaceConfigPath(rootDirectory);
-
 	const result = await loadYamlFile(configPath, workspaceSchema);
 
 	if (!result.success) {

@@ -116,7 +116,12 @@ test("parsePluginPackageJson validates firewake.templates and rejects duplicate 
 
 test("renderTemplateString supports change-case/eq/json helpers and enforces strict mode", () => {
 	const context = {
-		workspace: { name: "my-bakery", schemaVersion: 1, type: null },
+		workspace: {
+			name: "my-bakery",
+			schemaVersion: 1,
+			type: null,
+			plugins: { nextjs: { title: "My Bakery", description: null } },
+		},
 		entities: [],
 		entity: {
 			name: "blog-post",
@@ -182,7 +187,139 @@ test("renderTemplateString supports change-case/eq/json helpers and enforces str
 test("checkPlugin validates official @firewake/plugin-nextjs templates", async () => {
 	const result = await checkPlugin(nextjsPluginDir);
 	assert.equal(result.success, true, JSON.stringify(result.issues, null, 2));
-	assert.deepEqual(result.checkedTemplates, ["entity-types", "entity-index"]);
+	assert.deepEqual(result.checkedTemplates, [
+		"root-layout",
+		"entity-types",
+		"entity-index",
+	]);
+	assert.deepEqual(
+		result.plugin?.manifest.config?.fields.map((field) => field.key),
+		["title", "description"],
+	);
+});
+
+test("parsePluginPackageJson validates firewake.config.fields and rejects duplicates or invalid definitions", () => {
+	const valid = parsePluginPackageJson({
+		name: "firewake-plugin-meta",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "meta",
+			kind: "integration",
+			displayName: "Meta",
+			config: {
+				fields: [
+					{
+						key: "title",
+						type: "string",
+						label: "Page title",
+						description: "Browser tab title",
+						placeholder: "My App",
+						required: false,
+						studio: { placement: "project", futureOption: true },
+						futureFieldOption: true,
+					},
+					{
+						key: "description",
+						type: "text",
+						label: "Meta description",
+						default: "Default description",
+						studio: { placement: "project" },
+					},
+				],
+			},
+		},
+	});
+
+	assert.equal(valid.success, true);
+	if (valid.success) {
+		assert.equal(valid.plugin.manifest.config?.fields.length, 2);
+		assert.equal(
+			valid.plugin.manifest.config?.fields[0]?.studio?.placement,
+			"project",
+		);
+		assert.equal(
+			valid.plugin.manifest.config?.fields[1]?.default,
+			"Default description",
+		);
+	}
+
+	const duplicateKey = parsePluginPackageJson({
+		name: "firewake-plugin-meta",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "meta",
+			kind: "integration",
+			displayName: "Meta",
+			config: {
+				fields: [
+					{ key: "title", type: "string", label: "Title 1" },
+					{ key: "title", type: "text", label: "Title 2" },
+				],
+			},
+		},
+	});
+	assert.equal(duplicateKey.success, false);
+	if (!duplicateKey.success) {
+		assert.equal(duplicateKey.issues[0]?.code, "PLUGIN_INVALID");
+		assert.match(
+			duplicateKey.issues[0]?.message ?? "",
+			/Duplicate config field key/,
+		);
+	}
+
+	const badType = parsePluginPackageJson({
+		name: "firewake-plugin-meta",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "meta",
+			kind: "integration",
+			displayName: "Meta",
+			config: {
+				fields: [{ key: "count", type: "number", label: "Count" }],
+			},
+		},
+	});
+	assert.equal(badType.success, false);
+
+	const badPlacement = parsePluginPackageJson({
+		name: "firewake-plugin-meta",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "meta",
+			kind: "integration",
+			displayName: "Meta",
+			config: {
+				fields: [
+					{
+						key: "title",
+						type: "string",
+						label: "Title",
+						studio: { placement: "sidebar" },
+					},
+				],
+			},
+		},
+	});
+	assert.equal(badPlacement.success, false);
+
+	const reservedKey = parsePluginPackageJson({
+		name: "firewake-plugin-meta",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "meta",
+			kind: "integration",
+			displayName: "Meta",
+			config: {
+				fields: [{ key: "constructor", type: "string", label: "Bad" }],
+			},
+		},
+	});
+	assert.equal(reservedKey.success, false);
 });
 
 test("checkPlugin rejects missing templates, syntax errors, and path escapes", async (t) => {
