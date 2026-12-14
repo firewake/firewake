@@ -10,6 +10,22 @@ export {
 	type TrustPromptCallback,
 	type TrustPromptRequest,
 } from "./commands/run";
+export { buildWorkspaceTemplateContext } from "./generate/context";
+export {
+	type GeneratedFileSummary,
+	type GenerateWorkspaceOptions,
+	type GenerateWorkspaceResult,
+	generateWorkspace,
+} from "./generate/generate";
+export {
+	type GenerationIssue,
+	type GenerationIssueCode,
+	type PlanGenerationOptions,
+	type PlanGenerationResult,
+	type PlannedGeneratedFile,
+	type PlannedTemplateSummary,
+	planGeneration,
+} from "./generate/plan";
 export {
 	type CreateModelIssue,
 	type CreateModelIssueCode,

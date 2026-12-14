@@ -1,7 +1,9 @@
 import {
 	addPlugin,
+	generateWorkspace,
 	installPlugins,
 	listPlugins,
+	planGeneration,
 	readModelsSnapshot,
 	readWorkspaceSnapshot,
 	removePlugin,
@@ -115,6 +117,21 @@ export function updateStudioPlugin(data: { plugin?: string; to?: string }) {
 
 export function installStudioPlugins() {
 	return installPlugins({ rootDirectory: projectRoot() });
+}
+
+export function loadStudioGenerationPlan() {
+	return planGeneration({ rootDirectory: projectRoot() });
+}
+
+export function generateStudioWorkspace(data?: {
+	selectedTemplates?: string[] | undefined;
+}) {
+	return generateWorkspace({
+		rootDirectory: projectRoot(),
+		...(data?.selectedTemplates !== undefined
+			? { selectedTemplates: data.selectedTemplates }
+			: {}),
+	});
 }
 
 export function assertStudioWriteOrigin(): void {

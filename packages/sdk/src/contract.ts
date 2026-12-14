@@ -3,6 +3,8 @@ import { join, resolve } from "node:path";
 import validateNpmPackageName from "validate-npm-package-name";
 import { z } from "zod";
 
+import { TEMPLATE_SCOPES, type TemplateScope } from "./template-context";
+
 export const PLUGIN_VERSION = 1 as const;
 
 export const PLUGIN_KINDS = ["project-type", "integration"] as const;
@@ -65,6 +67,44 @@ export const pluginCommandsSchema = z.object({
 export type PluginNewCommands = z.infer<typeof newCommandsSchema>;
 export type PluginCommands = z.infer<typeof pluginCommandsSchema>;
 
+export const templateScopeSchema = z.enum(TEMPLATE_SCOPES);
+
+export const pluginTemplateEntrySchema = z.looseObject({
+	id: pluginIdSchema,
+	source: z.string().trim().min(1, "Template source must not be empty."),
+	scope: templateScopeSchema,
+	output: z.string().trim().min(1, "Template output path must not be empty."),
+	description: z
+		.string()
+		.trim()
+		.min(1, "description must not be empty.")
+		.optional(),
+});
+
+export const pluginTemplatesSchema = z
+	.array(pluginTemplateEntrySchema)
+	.superRefine((entries, ctx) => {
+		const seen = new Set<string>();
+		for (const [index, entry] of entries.entries()) {
+			if (seen.has(entry.id)) {
+				ctx.addIssue({
+					code: "custom",
+					path: [index, "id"],
+					message: `Duplicate template id "${entry.id}".`,
+				});
+			}
+			seen.add(entry.id);
+		}
+	});
+
+export interface PluginTemplateEntry {
+	id: string;
+	source: string;
+	scope: TemplateScope;
+	output: string;
+	description?: string;
+}
+
 export const firewakePluginBlockSchema = z.looseObject({
 	pluginVersion: z.literal(PLUGIN_VERSION),
 	id: pluginIdSchema,
@@ -76,6 +116,7 @@ export const firewakePluginBlockSchema = z.looseObject({
 		.min(1, "description must not be empty.")
 		.optional(),
 	commands: pluginCommandsSchema.optional(),
+	templates: pluginTemplatesSchema.optional(),
 });
 
 export function isValidNpmPackageName(name: string): boolean {
@@ -119,6 +160,7 @@ export interface PluginManifest {
 	displayName: string;
 	description?: string;
 	commands?: PluginCommands;
+	templates?: PluginTemplateEntry[];
 }
 
 export interface PluginPackageInfo {
@@ -198,6 +240,19 @@ export function parsePluginPackageJson(raw: unknown): ParsePluginPackageResult {
 					: {}),
 				...(firewake.commands !== undefined
 					? { commands: firewake.commands }
+					: {}),
+				...(firewake.templates !== undefined
+					? {
+							templates: firewake.templates.map((entry) => ({
+								id: entry.id,
+								source: entry.source,
+								scope: entry.scope,
+								output: entry.output,
+								...(entry.description !== undefined
+									? { description: entry.description }
+									: {}),
+							})),
+						}
 					: {}),
 			},
 		},

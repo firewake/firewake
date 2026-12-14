@@ -8,6 +8,7 @@ import {
 	CircleAlert,
 	Database,
 	Download,
+	FileCode2,
 	Layers,
 	Plus,
 	SlidersHorizontal,
@@ -91,6 +92,14 @@ function Dashboard() {
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2">
+						{workspace.success && (
+							<Button asChild variant="outline" size="sm">
+								<Link to="/generate">
+									<FileCode2 aria-hidden="true" />
+									Generate
+								</Link>
+							</Button>
+						)}
 						<Button asChild variant="outline" size="sm">
 							<Link to="/project">
 								<SlidersHorizontal aria-hidden="true" />

@@ -47,5 +47,9 @@ export default class PluginCheck extends Command {
 				`Verified command variants: ${result.checkedVariants.join(", ")}.`,
 			);
 		}
+
+		if (result.checkedTemplates.length > 0) {
+			info(this, `Verified templates: ${result.checkedTemplates.join(", ")}.`);
+		}
 	}
 }

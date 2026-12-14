@@ -1,6 +1,22 @@
+import { relative } from "node:path";
+
 export interface CliIssue {
 	code: string;
 	message: string;
+}
+
+export function formatFileIssue(
+	cwd: string,
+	issue: { code: string; message: string; filePath?: string },
+): CliIssue {
+	const filePrefix =
+		issue.filePath !== undefined
+			? `${relative(cwd, issue.filePath).replaceAll("\\", "/")}: `
+			: "";
+	return {
+		code: issue.code,
+		message: `${filePrefix}${issue.message}`,
+	};
 }
 
 export function formatIssues(
@@ -113,6 +129,30 @@ export function suggestionsForIssue(
 		case "INVALID_RELATION_INVERSE":
 			return [
 				"Ensure the inverse relation targets this entity with a compatible cardinality (`one-to-many` <-> `many-to-one`, `one-to-one` <-> `one-to-one`, `many-to-many` <-> `many-to-many`).",
+			];
+		case "TEMPLATE_NOT_FOUND":
+			return [
+				"Verify that every template `source` in `package.json#firewake.templates` exists and is included in `package.json#files`.",
+			];
+		case "TEMPLATE_SYNTAX_ERROR":
+			return [
+				"Fix the Handlebars syntax error in the template file or output path and validate with `firewake plugin check`.",
+			];
+		case "TEMPLATE_RENDER_ERROR":
+			return [
+				"Check that all template placeholders match the Firewake template context contract and helper names.",
+			];
+		case "INVALID_TEMPLATE_SOURCE":
+			return [
+				"Template `source` paths must resolve to a file inside the plugin package directory.",
+			];
+		case "INVALID_OUTPUT_PATH":
+			return [
+				"Template `output` paths must resolve inside the workspace root and outside the reserved `firewake/` directory.",
+			];
+		case "GENERATION_PATH_CONFLICT":
+			return [
+				"Ensure no two plugin templates produce the same target file path.",
 			];
 		default:
 			return undefined;

@@ -1,0 +1,265 @@
+import assert from "node:assert/strict";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+	checkPlugin,
+	parsePluginPackageJson,
+	renderTemplateString,
+	validateTemplateSyntax,
+} from "../dist/index.mjs";
+
+const nextjsPluginDir = fileURLToPath(
+	new URL("../../../plugins/nextjs", import.meta.url),
+);
+
+function tempDir(t) {
+	const dir = mkdtempSync(join(tmpdir(), "firewake-sdk-tpl-"));
+	t.after(() => rmSync(dir, { force: true, recursive: true }));
+	return dir;
+}
+
+test("parsePluginPackageJson validates firewake.templates and rejects duplicate ids or invalid scopes", () => {
+	const valid = parsePluginPackageJson({
+		name: "firewake-plugin-demo",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "demo",
+			kind: "integration",
+			displayName: "Demo",
+			templates: [
+				{
+					id: "entity-types",
+					source: "templates/entity.ts.hbs",
+					scope: "entity",
+					output: "src/models/{{entity.name}}.ts",
+					description: "Entity types",
+					futureRule: "ignored-for-forward-compat",
+				},
+				{
+					id: "barrel",
+					source: "templates/index.ts.hbs",
+					scope: "workspace",
+					output: "src/models/index.ts",
+				},
+			],
+		},
+	});
+
+	assert.equal(valid.success, true);
+	if (valid.success) {
+		assert.equal(valid.plugin.manifest.templates?.length, 2);
+		assert.equal(valid.plugin.manifest.templates?.[0]?.scope, "entity");
+		assert.equal(valid.plugin.manifest.templates?.[1]?.scope, "workspace");
+	}
+
+	const duplicateId = parsePluginPackageJson({
+		name: "firewake-plugin-demo",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "demo",
+			kind: "integration",
+			displayName: "Demo",
+			templates: [
+				{
+					id: "dup",
+					source: "templates/a.hbs",
+					scope: "workspace",
+					output: "a.ts",
+				},
+				{
+					id: "dup",
+					source: "templates/b.hbs",
+					scope: "workspace",
+					output: "b.ts",
+				},
+			],
+		},
+	});
+	assert.equal(duplicateId.success, false);
+	if (!duplicateId.success) {
+		assert.equal(duplicateId.issues[0]?.code, "PLUGIN_INVALID");
+		assert.match(duplicateId.issues[0]?.message ?? "", /Duplicate template id/);
+	}
+
+	const invalidScope = parsePluginPackageJson({
+		name: "firewake-plugin-demo",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "demo",
+			kind: "integration",
+			displayName: "Demo",
+			templates: [
+				{
+					id: "bad-scope",
+					source: "templates/a.hbs",
+					scope: "attribute",
+					output: "a.ts",
+				},
+			],
+		},
+	});
+	assert.equal(invalidScope.success, false);
+});
+
+test("renderTemplateString supports change-case/eq/json helpers and enforces strict mode", () => {
+	const context = {
+		workspace: { name: "my-bakery", schemaVersion: 1, type: null },
+		entities: [],
+		entity: {
+			name: "blog-post",
+			description: null,
+			attributes: [
+				{
+					name: "published_at",
+					type: "date",
+					required: true,
+					unique: false,
+					description: null,
+					values: null,
+					default: null,
+				},
+				{
+					name: "status",
+					type: "enum",
+					required: false,
+					unique: false,
+					description: "Workflow state",
+					values: ["draft", "published"],
+					default: "draft",
+				},
+			],
+			relations: [],
+			relationTargets: [],
+		},
+	};
+
+	const rendered = renderTemplateString(
+		[
+			"{{pascalCase entity.name}}",
+			"{{camelCase entity.name}}",
+			"{{kebabCase workspace.name}}",
+			"{{snakeCase entity.name}}",
+			"{{#if entity.description}}DESC{{else}}NO_DESC{{/if}}",
+			'{{#each entity.attributes}}{{camelCase name}}:{{#if (eq type "enum")}}{{json values}}{{else}}{{type}}{{/if}};{{/each}}',
+		].join("|"),
+		context,
+	);
+
+	assert.equal(rendered.success, true);
+	if (rendered.success) {
+		assert.equal(
+			rendered.output,
+			'BlogPost|blogPost|my-bakery|blog_post|NO_DESC|publishedAt:date;status:["draft","published"];',
+		);
+	}
+
+	const unknownField = renderTemplateString("{{entity.doesNotExist}}", context);
+	assert.equal(unknownField.success, false);
+	if (!unknownField.success) {
+		assert.equal(unknownField.issues[0]?.code, "TEMPLATE_RENDER_ERROR");
+	}
+
+	const badSyntax = validateTemplateSyntax("{{#if entity.name}}unclosed");
+	assert.equal(badSyntax.success, false);
+	if (!badSyntax.success) {
+		assert.equal(badSyntax.issues[0]?.code, "TEMPLATE_SYNTAX_ERROR");
+	}
+});
+
+test("checkPlugin validates official @firewake/plugin-nextjs templates", async () => {
+	const result = await checkPlugin(nextjsPluginDir);
+	assert.equal(result.success, true, JSON.stringify(result.issues, null, 2));
+	assert.deepEqual(result.checkedTemplates, ["entity-types", "entity-index"]);
+});
+
+test("checkPlugin rejects missing templates, syntax errors, and path escapes", async (t) => {
+	const base = tempDir(t);
+	const outsideFile = join(base, "secret.hbs");
+	writeFileSync(outsideFile, "secret");
+
+	const pluginDir = join(base, "bad-plugin");
+	mkdirSync(join(pluginDir, "templates"), { recursive: true });
+	writeFileSync(
+		join(pluginDir, "templates", "broken.hbs"),
+		"{{#if entity.name}}missing-end",
+	);
+
+	let symlinkCreated = false;
+	try {
+		symlinkSync(outsideFile, join(pluginDir, "templates", "link.hbs"));
+		symlinkCreated = true;
+	} catch {
+		// Symlinks may require elevated privileges on some Windows setups.
+	}
+
+	const templates = [
+		{
+			id: "missing",
+			source: "templates/does-not-exist.hbs",
+			scope: "workspace",
+			output: "out/a.ts",
+		},
+		{
+			id: "broken",
+			source: "templates/broken.hbs",
+			scope: "workspace",
+			output: "out/b.ts",
+		},
+		{
+			id: "escape",
+			source: "../secret.hbs",
+			scope: "workspace",
+			output: "out/c.ts",
+		},
+	];
+
+	if (symlinkCreated) {
+		templates.push({
+			id: "symlink-escape",
+			source: "templates/link.hbs",
+			scope: "workspace",
+			output: "out/d.ts",
+		});
+	}
+
+	writeFileSync(
+		join(pluginDir, "package.json"),
+		JSON.stringify({
+			name: "firewake-plugin-bad",
+			version: "0.1.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "bad",
+				kind: "integration",
+				displayName: "Bad",
+				templates,
+			},
+		}),
+	);
+
+	const result = await checkPlugin(pluginDir);
+	assert.equal(result.success, false);
+	const codes = result.issues.map((issue) => issue.code);
+	assert.ok(codes.includes("TEMPLATE_NOT_FOUND"));
+	assert.ok(codes.includes("TEMPLATE_SYNTAX_ERROR"));
+	assert.ok(codes.includes("INVALID_TEMPLATE_SOURCE"));
+	if (symlinkCreated) {
+		assert.equal(
+			result.issues.filter((i) => i.code === "INVALID_TEMPLATE_SOURCE").length,
+			2,
+		);
+	}
+});

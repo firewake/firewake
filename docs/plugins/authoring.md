@@ -195,8 +195,64 @@ Before running `npm publish` (or `pnpm publish`):
 | `displayName`   | Yes                    | Human-readable display name shown in CLI and Studio.                                                                                                 |
 | `description`   | No                     | Short summary of the plugin.                                                                                                                         |
 | `commands.new`  | Yes for `project-type` | Object with `default` (required) and optional `npm`, `pnpm`, `yarn`, `bun` overrides. Each entry is an array of `argv` string arrays (`string[][]`). |
+| `templates`     | No                     | Optional array of declarative Handlebars file templates rendered by `firewake generate` and Studio.                                                  |
 
 Unknown keys inside `firewake` are ignored at runtime so future contract versions can add optional fields without breaking older Firewake releases.
+
+### File templates (`firewake.templates`)
+
+Both `project-type` and `integration` plugins can declare Handlebars templates in `package.json#firewake.templates` and ship the referenced `.hbs` files in `package.json#files`:
+
+```json
+{
+	"files": ["templates", "README.md"],
+	"firewake": {
+		"pluginVersion": 1,
+		"id": "nextjs",
+		"kind": "project-type",
+		"displayName": "Next.js",
+		"templates": [
+			{
+				"id": "entity-types",
+				"scope": "entity",
+				"source": "templates/entity.ts.hbs",
+				"output": "src/generated/models/{{entity.name}}.ts",
+				"description": "TypeScript interface for each entity model"
+			},
+			{
+				"id": "entity-index",
+				"scope": "workspace",
+				"source": "templates/index.ts.hbs",
+				"output": "src/generated/models/index.ts"
+			}
+		]
+	}
+}
+```
+
+| Field         | Required | Description                                                                                                       |
+| ------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `id`          | Yes      | Unique lowercase kebab-case identifier within the plugin (`^[a-z][a-z0-9-]*$`).                                   |
+| `scope`       | Yes      | `"workspace"` (rendered once per workspace) or `"entity"` (rendered once per model under `firewake/models/`).     |
+| `source`      | Yes      | Relative path to the `.hbs` file inside the plugin package. Verified to stay inside the package directory.        |
+| `output`      | Yes      | Handlebars path template relative to the workspace root. Cannot escape the workspace or write inside `firewake/`. |
+| `description` | No       | Optional human-readable description of the generated artifact.                                                    |
+
+#### Template context contract
+
+Templates are rendered with Handlebars (`strict: true`, `noEscape: true`). All documented fields are always present on each context object (optional values are `null`), so `{{#if description}}` works cleanly while typos fail strictly with `TEMPLATE_RENDER_ERROR`.
+
+- **`workspace` scope** receives `{ workspace, entities }`:
+  - `workspace`: `{ name, schemaVersion, type }`
+  - `entities`: sorted array of `{ name, description, attributes, relations, relationTargets }`
+    - `attributes`: sorted array of `{ name, type, required, unique, description, values, default }`
+    - `relations`: sorted array of `{ name, type, target, required, inverse, onDelete, through, description }`
+    - `relationTargets`: sorted, deduplicated array of external target entity names (excluding self-relations)
+- **`entity` scope** receives `{ workspace, entities, entity }`, where `entity` is the current element of `entities`.
+
+Built-in Handlebars helpers: `pascalCase`, `camelCase`, `kebabCase`, `snakeCase` (from `change-case`), `eq`, and `json`.
+
+`firewake plugin check` validates every template entry in `package.json#firewake.templates`, verifies that `source` exists inside the plugin package, and checks Handlebars syntax for both `output` and template contents. Run `firewake generate` (or **Generate** on the Studio dashboard) inside a workspace to render all installed plugin templates.
 
 ### Placeholders & security
 

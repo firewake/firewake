@@ -1,24 +1,9 @@
-import { relative } from "node:path";
-
 import { loadModels, loadWorkspace } from "@firewake/core";
 import { Command, Flags } from "@oclif/core";
 
 import { section, success, warn, withSpinner } from "../util/cli-ux.js";
 import { failWithIssues, runCommandAction } from "../util/command-error.js";
-
-function formatModelIssue(
-	cwd: string,
-	issue: { code: string; message: string; filePath?: string },
-) {
-	const filePrefix =
-		issue.filePath !== undefined
-			? `${relative(cwd, issue.filePath).replaceAll("\\", "/")}: `
-			: "";
-	return {
-		code: issue.code,
-		message: `${filePrefix}${issue.message}`,
-	};
-}
+import { formatFileIssue } from "../util/format-issues.js";
 
 export default class Validate extends Command {
 	static override description =
@@ -53,12 +38,12 @@ export default class Validate extends Command {
 		if (!modelsResult.success) {
 			failWithIssues(
 				"Model validation failed.",
-				modelsResult.issues.map((issue) => formatModelIssue(cwd, issue)),
+				modelsResult.issues.map((issue) => formatFileIssue(cwd, issue)),
 			);
 		}
 
 		const warnings = modelsResult.warnings.map((issue) =>
-			formatModelIssue(cwd, issue),
+			formatFileIssue(cwd, issue),
 		);
 
 		if (warnings.length > 0) {
