@@ -842,13 +842,16 @@ export async function planGeneration(
 
 	const warnings: GenerationWarning[] = [
 		...modelsResult.warnings,
-		...contextResult.warnings.map((warning) => ({
-			code: warning.code,
-			message: warning.message,
-			path: warning.path,
-			pluginId:
-				typeof warning.path[1] === "string" ? warning.path[1] : undefined,
-		})),
+		...contextResult.warnings.map((warning): GenerationWarning => {
+			const pluginId =
+				typeof warning.path[1] === "string" ? warning.path[1] : undefined;
+			return {
+				code: warning.code,
+				message: warning.message,
+				path: warning.path,
+				...(pluginId !== undefined ? { pluginId } : {}),
+			};
+		}),
 	];
 
 	return {
