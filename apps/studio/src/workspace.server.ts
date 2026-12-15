@@ -1,12 +1,15 @@
 import {
 	addPlugin,
+	clearWorkspacePluginImageAsset,
 	generateWorkspace,
 	installPlugins,
 	listPlugins,
 	planGeneration,
 	readModelsSnapshot,
+	readWorkspacePluginImagePreviews,
 	readWorkspaceSnapshot,
 	removePlugin,
+	saveWorkspacePluginImageAsset,
 	updatePlugin,
 	updateWorkspaceName,
 	updateWorkspacePluginConfig,
@@ -83,6 +86,10 @@ export async function loadStudioWorkspace() {
 	};
 }
 
+export function loadStudioPluginImagePreviews() {
+	return readWorkspacePluginImagePreviews(projectRoot());
+}
+
 export function loadStudioWorkspaceGit() {
 	return readWorkspaceGit(projectRoot());
 }
@@ -100,6 +107,34 @@ export function saveStudioWorkspacePluginConfig(data: {
 	revision: string;
 }) {
 	return updateWorkspacePluginConfig({
+		...data,
+		rootDirectory: projectRoot(),
+	});
+}
+
+export async function uploadStudioWorkspacePluginImage(data: {
+	pluginId: string;
+	fieldKey: string;
+	revision: string;
+	file: File;
+}) {
+	const bytes = new Uint8Array(await data.file.arrayBuffer());
+	return saveWorkspacePluginImageAsset({
+		rootDirectory: projectRoot(),
+		pluginId: data.pluginId,
+		fieldKey: data.fieldKey,
+		fileName: data.file.name,
+		bytes,
+		revision: data.revision,
+	});
+}
+
+export function clearStudioWorkspacePluginImage(data: {
+	pluginId: string;
+	fieldKey: string;
+	revision: string;
+}) {
+	return clearWorkspacePluginImageAsset({
 		...data,
 		rootDirectory: projectRoot(),
 	});
@@ -136,7 +171,7 @@ export function loadStudioGenerationPlan() {
 }
 
 export function generateStudioWorkspace(data?: {
-	selectedTemplates?: string[] | undefined;
+	selectedTemplates?: string[];
 }) {
 	return generateWorkspace({
 		rootDirectory: projectRoot(),

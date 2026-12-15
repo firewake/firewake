@@ -1,9 +1,9 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import type { ModelIssue } from "../models/load-models";
 import {
 	type GenerationIssue,
+	type GenerationWarning,
 	type PlanGenerationOptions,
 	type PlannedGeneratedFile,
 	type PlannedTemplateSummary,
@@ -22,7 +22,7 @@ export type GenerateWorkspaceResult =
 			pluginCount: number;
 			templateCount: number;
 			modelCount: number;
-			warnings: ModelIssue[];
+			warnings: GenerationWarning[];
 	  }
 	| {
 			success: false;
@@ -42,7 +42,11 @@ export async function generateWorkspace(
 	for (const file of plan.files) {
 		try {
 			await mkdir(dirname(file.absolutePath), { recursive: true });
-			await writeFile(file.absolutePath, file.content, "utf8");
+			if (file.kind === "asset") {
+				await copyFile(file.sourcePath, file.absolutePath);
+			} else {
+				await writeFile(file.absolutePath, file.content, "utf8");
+			}
 			const { sourcePath: _sourcePath, ...summary } = file;
 			writtenFiles.push(summary);
 		} catch (error) {
@@ -61,6 +65,14 @@ export async function generateWorkspace(
 					},
 				],
 			};
+		}
+	}
+
+	// Sibling cleanup runs only after every planned write succeeds so a mid-batch
+	// failure cannot leave templates pointing at already-deleted assets.
+	for (const file of writtenFiles) {
+		for (const stalePath of file.cleanupPaths ?? []) {
+			await rm(stalePath, { force: true }).catch(() => undefined);
 		}
 	}
 

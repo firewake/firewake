@@ -1,6 +1,7 @@
 import { join, resolve } from "node:path";
 
 export const WORKSPACE_DIRECTORY_NAME = "firewake";
+export const WORKSPACE_ASSETS_DIR_NAME = "assets";
 export const WORKSPACE_CONFIG_FILE_NAME = "firewake.yaml";
 export const WORKSPACE_PACKAGE_JSON_FILE_NAME = "package.json";
 export const WORKSPACE_PACKAGE_LOCK_FILE_NAME = "package-lock.json";
@@ -44,4 +45,18 @@ export function workspaceNodeModulesDirectory(rootDirectory: string): string {
 		workspaceConfigDirectory(rootDirectory),
 		WORKSPACE_NODE_MODULES_DIR_NAME,
 	);
+}
+
+export function workspaceAssetsDirectory(rootDirectory: string): string {
+	return join(
+		workspaceConfigDirectory(rootDirectory),
+		WORKSPACE_ASSETS_DIR_NAME,
+	);
+}
+
+export function workspacePluginAssetsDirectory(
+	rootDirectory: string,
+	pluginId: string,
+): string {
+	return join(workspaceAssetsDirectory(rootDirectory), pluginId);
 }

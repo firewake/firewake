@@ -19,16 +19,18 @@ import {
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { WorkspaceIssues } from "@/components/workspace-issues";
-import { renameWorkspace } from "@/workspace.functions";
+import { getPluginImagePreviews, renameWorkspace } from "@/workspace.functions";
 import { Route as RootRoute } from "./__root";
 
 export const Route = createFileRoute("/project")({
 	head: () => ({ meta: [{ title: "Project | Firewake Studio" }] }),
+	loader: () => getPluginImagePreviews(),
 	component: Project,
 });
 
 function Project() {
 	const workspace = RootRoute.useLoaderData();
+	const imagePreviews = Route.useLoaderData();
 	const activeTypePlugin = workspace.success
 		? workspace.plugins.find((plugin) => plugin.isActiveType)
 		: undefined;
@@ -46,6 +48,7 @@ function Project() {
 						pluginDisplayName: plugin.displayName ?? plugin.packageName,
 						fields,
 						savedValues: workspace.config.plugins?.[plugin.id],
+						imagePreviews: imagePreviews[plugin.id],
 					},
 				];
 			})
@@ -82,6 +85,7 @@ function Project() {
 							pluginDisplayName={section.pluginDisplayName}
 							fields={section.fields}
 							savedValues={section.savedValues}
+							imagePreviews={section.imagePreviews}
 							revision={workspace.revision}
 						/>
 					))}

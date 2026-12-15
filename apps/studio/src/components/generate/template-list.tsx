@@ -7,6 +7,7 @@ import {
 	Box,
 	Check,
 	FileCode2,
+	Image as ImageIcon,
 	Layers,
 	Table2,
 } from "lucide-react";
@@ -130,12 +131,19 @@ export function TemplateList({
 											</span>
 											<span
 												className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-													template.scope === "entity"
-														? "bg-violet-500/10 text-violet-700 dark:text-violet-300"
-														: "bg-amber-500/10 text-amber-800 dark:text-amber-300"
+													template.kind === "asset"
+														? "bg-brand/12 text-brand"
+														: template.scope === "entity"
+															? "bg-violet-500/10 text-violet-700 dark:text-violet-300"
+															: "bg-amber-500/10 text-amber-800 dark:text-amber-300"
 												}`}
 											>
-												{template.scope === "entity" ? (
+												{template.kind === "asset" ? (
+													<>
+														<ImageIcon className="size-3" aria-hidden="true" />
+														Binary asset
+													</>
+												) : template.scope === "entity" ? (
 													<>
 														<Table2 className="size-3" aria-hidden="true" />
 														1× per entity ({modelCount}{" "}

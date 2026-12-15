@@ -192,9 +192,32 @@ export function GenerationOutputPanel({
 							</div>
 
 							<div className="max-h-[24rem] flex-1 overflow-auto bg-muted/25 p-4">
-								<pre className="font-mono text-xs leading-relaxed text-foreground">
-									<code>{inspectedFile.content}</code>
-								</pre>
+								{inspectedFile.kind === "asset" ? (
+									<div className="flex flex-col items-center justify-center gap-3 py-6 text-center">
+										{inspectedFile.previewDataUrl ? (
+											<div className="grid max-w-xs place-items-center rounded-xl border bg-background p-4 shadow-xs">
+												<img
+													src={inspectedFile.previewDataUrl}
+													alt={inspectedFile.relativePath}
+													className="max-h-40 max-w-full object-contain"
+												/>
+											</div>
+										) : null}
+										<p className="text-xs text-muted-foreground">
+											Binary asset copied from{" "}
+											<code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px] text-foreground">
+												{inspectedFile.templateSource}
+											</code>
+											{inspectedFile.byteLength !== undefined
+												? ` (${inspectedFile.byteLength.toLocaleString()} bytes)`
+												: ""}
+										</p>
+									</div>
+								) : (
+									<pre className="font-mono text-xs leading-relaxed text-foreground">
+										<code>{inspectedFile.content}</code>
+									</pre>
+								)}
 							</div>
 						</div>
 					)}

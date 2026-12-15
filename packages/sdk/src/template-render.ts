@@ -1,4 +1,4 @@
-import { readFile, realpath } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { camelCase, kebabCase, pascalCase, snakeCase } from "change-case";
 import Handlebars from "handlebars";
@@ -34,6 +34,10 @@ export type CompileTemplateResult =
 
 export type ReadPluginTemplateSourceResult =
 	| { success: true; filePath: string; content: string }
+	| { success: false; issues: TemplateRenderIssue[] };
+
+export type ResolvePluginAssetSourceResult =
+	| { success: true; filePath: string }
 	| { success: false; issues: TemplateRenderIssue[] };
 
 function createTemplateEngine(): typeof Handlebars {
@@ -135,10 +139,11 @@ function errorCode(error: unknown): string | undefined {
 		: undefined;
 }
 
-export async function readPluginTemplateSource(
+async function resolvePluginFileInside(
 	pluginDirectory: string,
 	source: string,
-): Promise<ReadPluginTemplateSourceResult> {
+	label: string,
+): Promise<ResolvePluginAssetSourceResult> {
 	const pluginDir = resolve(pluginDirectory);
 	const candidate = resolve(pluginDir, source);
 
@@ -148,7 +153,7 @@ export async function readPluginTemplateSource(
 			issues: [
 				{
 					code: "INVALID_TEMPLATE_SOURCE",
-					message: `Template source "${source}" must resolve inside the plugin directory.`,
+					message: `${label} "${source}" must resolve inside the plugin directory.`,
 				},
 			],
 		};
@@ -167,8 +172,8 @@ export async function readPluginTemplateSource(
 					code: "TEMPLATE_NOT_FOUND",
 					message:
 						errorCode(error) === "ENOENT"
-							? `Template file "${source}" was not found in plugin directory.`
-							: `Could not resolve template file "${source}".`,
+							? `${label} "${source}" was not found in plugin directory.`
+							: `Could not resolve ${label.toLowerCase()} "${source}".`,
 				},
 			],
 		};
@@ -180,17 +185,66 @@ export async function readPluginTemplateSource(
 			issues: [
 				{
 					code: "INVALID_TEMPLATE_SOURCE",
-					message: `Template source "${source}" resolves outside the plugin directory.`,
+					message: `${label} "${source}" resolves outside the plugin directory.`,
 				},
 			],
 		};
 	}
 
 	try {
-		const content = await readFile(realCandidate, "utf8");
+		const info = await stat(realCandidate);
+		if (!info.isFile()) {
+			return {
+				success: false,
+				issues: [
+					{
+						code: "TEMPLATE_NOT_FOUND",
+						message: `${label} "${source}" is a directory, not a file.`,
+					},
+				],
+			};
+		}
+	} catch (error) {
+		return {
+			success: false,
+			issues: [
+				{
+					code: "TEMPLATE_NOT_FOUND",
+					message:
+						error instanceof Error
+							? `Failed to inspect ${label.toLowerCase()} "${source}": ${error.message}`
+							: `Failed to inspect ${label.toLowerCase()} "${source}".`,
+				},
+			],
+		};
+	}
+
+	return { success: true, filePath: realCandidate };
+}
+
+export async function resolvePluginAssetSource(
+	pluginDirectory: string,
+	source: string,
+): Promise<ResolvePluginAssetSourceResult> {
+	return resolvePluginFileInside(pluginDirectory, source, "Asset file");
+}
+
+export async function readPluginTemplateSource(
+	pluginDirectory: string,
+	source: string,
+): Promise<ReadPluginTemplateSourceResult> {
+	const resolved = await resolvePluginFileInside(
+		pluginDirectory,
+		source,
+		"Template file",
+	);
+	if (!resolved.success) return resolved;
+
+	try {
+		const content = await readFile(resolved.filePath, "utf8");
 		return {
 			success: true,
-			filePath: realCandidate,
+			filePath: resolved.filePath,
 			content,
 		};
 	} catch (error) {
@@ -200,11 +254,9 @@ export async function readPluginTemplateSource(
 				{
 					code: "TEMPLATE_NOT_FOUND",
 					message:
-						errorCode(error) === "EISDIR"
-							? `Template source "${source}" is a directory, not a file.`
-							: error instanceof Error
-								? `Failed to read template file "${source}": ${error.message}`
-								: `Failed to read template file "${source}".`,
+						error instanceof Error
+							? `Failed to read template file "${source}": ${error.message}`
+							: `Failed to read template file "${source}".`,
 				},
 			],
 		};

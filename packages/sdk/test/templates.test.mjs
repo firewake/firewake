@@ -188,13 +188,22 @@ test("checkPlugin validates official @firewake/plugin-nextjs templates", async (
 	const result = await checkPlugin(nextjsPluginDir);
 	assert.equal(result.success, true, JSON.stringify(result.issues, null, 2));
 	assert.deepEqual(result.checkedTemplates, [
+		"globals-css",
 		"root-layout",
+		"home-page",
 		"entity-types",
 		"entity-index",
 	]);
 	assert.deepEqual(
 		result.plugin?.manifest.config?.fields.map((field) => field.key),
-		["title", "description"],
+		[
+			"title",
+			"description",
+			"logo",
+			"favicon",
+			"primaryColor",
+			"primaryForeground",
+		],
 	);
 });
 
@@ -320,6 +329,174 @@ test("parsePluginPackageJson validates firewake.config.fields and rejects duplic
 		},
 	});
 	assert.equal(reservedKey.success, false);
+
+	const validBrand = parsePluginPackageJson({
+		name: "firewake-plugin-brand",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "brand",
+			kind: "integration",
+			displayName: "Brand",
+			config: {
+				fields: [
+					{
+						key: "logo",
+						type: "image",
+						label: "Logo",
+						accept: [".svg", ".png"],
+						output: "public/brand/logo{{extension}}",
+						defaultAsset: "assets/default-logo.svg",
+						studio: { placement: "project" },
+					},
+					{
+						key: "primaryColor",
+						type: "color",
+						label: "Primary color",
+						default: "#e25822",
+						studio: { placement: "project" },
+					},
+				],
+			},
+		},
+	});
+	assert.equal(validBrand.success, true, JSON.stringify(validBrand, null, 2));
+	if (validBrand.success) {
+		assert.deepEqual(validBrand.plugin.manifest.config?.fields[0]?.accept, [
+			".svg",
+			".png",
+		]);
+		assert.equal(
+			validBrand.plugin.manifest.config?.fields[0]?.output,
+			"public/brand/logo{{extension}}",
+		);
+		assert.equal(
+			validBrand.plugin.manifest.config?.fields[0]?.defaultAsset,
+			"assets/default-logo.svg",
+		);
+		assert.equal(
+			validBrand.plugin.manifest.config?.fields[1]?.default,
+			"#e25822",
+		);
+	}
+
+	const imageMissingOutput = parsePluginPackageJson({
+		name: "firewake-plugin-brand",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "brand",
+			kind: "integration",
+			displayName: "Brand",
+			config: {
+				fields: [{ key: "logo", type: "image", label: "Logo" }],
+			},
+		},
+	});
+	assert.equal(imageMissingOutput.success, false);
+
+	const imageReservedOutput = parsePluginPackageJson({
+		name: "firewake-plugin-brand",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "brand",
+			kind: "integration",
+			displayName: "Brand",
+			config: {
+				fields: [
+					{
+						key: "logo",
+						type: "image",
+						label: "Logo",
+						output: "firewake/logo{{extension}}",
+					},
+				],
+			},
+		},
+	});
+	assert.equal(imageReservedOutput.success, false);
+
+	const imageBadDefaultExt = parsePluginPackageJson({
+		name: "firewake-plugin-brand",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "brand",
+			kind: "integration",
+			displayName: "Brand",
+			config: {
+				fields: [
+					{
+						key: "logo",
+						type: "image",
+						label: "Logo",
+						accept: [".png"],
+						output: "public/brand/logo{{extension}}",
+						defaultAsset: "assets/logo.svg",
+					},
+				],
+			},
+		},
+	});
+	assert.equal(imageBadDefaultExt.success, false);
+
+	const badColorDefault = parsePluginPackageJson({
+		name: "firewake-plugin-brand",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "brand",
+			kind: "integration",
+			displayName: "Brand",
+			config: {
+				fields: [
+					{
+						key: "primaryColor",
+						type: "color",
+						label: "Primary",
+						default: "orange",
+					},
+				],
+			},
+		},
+	});
+	assert.equal(badColorDefault.success, false);
+});
+
+test("checkPlugin rejects missing defaultAsset files on image config fields", async (t) => {
+	const base = tempDir(t);
+	const pluginDir = join(base, "missing-asset-plugin");
+	mkdirSync(pluginDir, { recursive: true });
+	writeFileSync(
+		join(pluginDir, "package.json"),
+		JSON.stringify({
+			name: "firewake-plugin-missing-asset",
+			version: "0.1.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "missing-asset",
+				kind: "integration",
+				displayName: "Missing Asset",
+				config: {
+					fields: [
+						{
+							key: "logo",
+							type: "image",
+							label: "Logo",
+							accept: [".svg"],
+							output: "public/brand/logo{{extension}}",
+							defaultAsset: "assets/does-not-exist.svg",
+						},
+					],
+				},
+			},
+		}),
+	);
+
+	const result = await checkPlugin(pluginDir);
+	assert.equal(result.success, false);
+	assert.ok(result.issues.some((issue) => issue.code === "TEMPLATE_NOT_FOUND"));
 });
 
 test("checkPlugin rejects missing templates, syntax errors, and path escapes", async (t) => {

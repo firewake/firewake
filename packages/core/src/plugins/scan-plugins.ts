@@ -1,4 +1,5 @@
-import { resolve } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { type PluginPackageInfo, readPluginPackage } from "@firewake/sdk";
 
 import {
@@ -6,6 +7,26 @@ import {
 	isPluginInstalled,
 	readToolingDependencies,
 } from "./project-tooling";
+
+/**
+ * Dependencies in firewake/package.json without a `firewake` block are ignored
+ * (e.g. accidental self-links). Packages that declare `firewake` but fail
+ * validation remain `invalid`.
+ */
+async function declaresFirewakeBlock(pluginDir: string): Promise<boolean> {
+	try {
+		const raw = await readFile(join(pluginDir, "package.json"), "utf8");
+		const parsed: unknown = JSON.parse(raw);
+		return (
+			parsed !== null &&
+			typeof parsed === "object" &&
+			!Array.isArray(parsed) &&
+			Object.hasOwn(parsed, "firewake")
+		);
+	} catch {
+		return true;
+	}
+}
 
 export type MissingPluginEntry = {
 	status: "missing";
@@ -120,6 +141,10 @@ export async function scanInstalledPlugins(
 		}
 
 		const pluginDir = installedPluginDirectory(root, packageName);
+		if (!(await declaresFirewakeBlock(pluginDir))) {
+			continue;
+		}
+
 		const pkg = await readPluginPackage(pluginDir);
 		if (!pkg.success) {
 			entries.push({

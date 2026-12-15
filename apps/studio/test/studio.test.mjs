@@ -73,6 +73,22 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 							required: false,
 							studio: { placement: "project" },
 						},
+						{
+							key: "logo",
+							type: "image",
+							label: "Brand logo",
+							accept: [".svg", ".png"],
+							output: "public/brand/logo{{extension}}",
+							defaultAsset: "assets/default-logo.svg",
+							studio: { placement: "project" },
+						},
+						{
+							key: "primaryColor",
+							type: "color",
+							label: "Primary color",
+							default: "#e25822",
+							studio: { placement: "project" },
+						},
 					],
 				},
 				templates: [
@@ -87,6 +103,8 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 			},
 		},
 		{
+			"assets/default-logo.svg":
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#e25822"/></svg>\n',
 			"templates/entity.ts.hbs":
 				"export interface {{pascalCase entity.name}} {}\n",
 		},
@@ -168,6 +186,10 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		assert.match(projectHtml, /Fake Type settings/);
 		assert.match(projectHtml, /Page title/);
 		assert.match(projectHtml, /Meta description/);
+		assert.match(projectHtml, /Brand logo/);
+		assert.match(projectHtml, /Plugin default asset/);
+		assert.match(projectHtml, /Primary color/);
+		assert.match(projectHtml, /type="color"/);
 
 		// Save plugin config and verify Studio renders updated values + rejects stale revisions.
 		const snapshot = await readWorkspaceSnapshot(projectRoot);
