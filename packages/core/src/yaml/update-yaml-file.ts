@@ -162,12 +162,19 @@ export function applyYamlPatch(
 
 	for (const operation of patch) {
 		if ("delete" in operation) {
-			const deleted = document.deleteIn(operation.path);
-			if (deleted && operation.pruneEmptyParent && operation.path.length > 1) {
-				const parentPath = operation.path.slice(0, -1);
-				const parent = document.getIn(parentPath, true);
-				if (isMap(parent) && parent.items.length === 0) {
-					document.deleteIn(parentPath);
+			if (!document.hasIn(operation.path)) continue;
+
+			document.deleteIn(operation.path);
+			if (operation.pruneEmptyParent && operation.path.length > 1) {
+				let parentPath = operation.path.slice(0, -1);
+				while (parentPath.length > 0) {
+					const parent = document.getIn(parentPath, true);
+					if (isMap(parent) && parent.items.length === 0) {
+						document.deleteIn(parentPath);
+						parentPath = parentPath.slice(0, -1);
+					} else {
+						break;
+					}
 				}
 			}
 		} else {

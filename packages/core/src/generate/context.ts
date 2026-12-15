@@ -1,12 +1,18 @@
 import type {
+	PluginPackageInfo,
 	TemplateAttributeContext,
 	TemplateEntityContext,
+	TemplatePluginConfigValues,
 	TemplateRelationContext,
 	WorkspaceTemplateContext,
 } from "@firewake/sdk";
 
 import type { LoadedModel } from "../models/load-models";
 import type { LoadedWorkspace } from "../workspace/load-workspace";
+import {
+	type PluginConfigResolveWarning,
+	resolvePluginConfigValues,
+} from "../workspace/plugin-config";
 
 function mapEntityContext(model: LoadedModel): TemplateEntityContext {
 	const attributes: TemplateAttributeContext[] = Object.entries(
@@ -58,20 +64,63 @@ function mapEntityContext(model: LoadedModel): TemplateEntityContext {
 	};
 }
 
+function mapPluginsContext(
+	workspace: LoadedWorkspace,
+	plugins: readonly PluginPackageInfo[],
+): {
+	plugins: Record<string, TemplatePluginConfigValues>;
+	warnings: PluginConfigResolveWarning[];
+} {
+	const configuredPlugins = workspace.config.plugins ?? {};
+	const result: Record<string, TemplatePluginConfigValues> = {};
+	const warnings: PluginConfigResolveWarning[] = [];
+
+	for (const plugin of plugins) {
+		const fields = plugin.manifest.config?.fields;
+		if (fields === undefined || fields.length === 0) continue;
+
+		const resolved = resolvePluginConfigValues(
+			fields,
+			configuredPlugins[plugin.manifest.id],
+		);
+		result[plugin.manifest.id] = resolved.values;
+		for (const warning of resolved.warnings) {
+			warnings.push({
+				...warning,
+				path: ["plugins", plugin.manifest.id, ...warning.path],
+			});
+		}
+	}
+
+	return { plugins: result, warnings };
+}
+
+export type BuildWorkspaceTemplateContextResult = {
+	context: WorkspaceTemplateContext;
+	warnings: PluginConfigResolveWarning[];
+};
+
 export function buildWorkspaceTemplateContext(
 	workspace: LoadedWorkspace,
 	models: readonly LoadedModel[],
-): WorkspaceTemplateContext {
+	plugins: readonly PluginPackageInfo[] = [],
+): BuildWorkspaceTemplateContextResult {
 	const entities = [...models]
 		.sort((left, right) => left.name.localeCompare(right.name, "en"))
 		.map(mapEntityContext);
 
+	const mapped = mapPluginsContext(workspace, plugins);
+
 	return {
-		workspace: {
-			name: workspace.config.name,
-			schemaVersion: workspace.config.schemaVersion,
-			type: workspace.config.type ?? null,
+		context: {
+			workspace: {
+				name: workspace.config.name,
+				schemaVersion: workspace.config.schemaVersion,
+				type: workspace.config.type ?? null,
+				plugins: mapped.plugins,
+			},
+			entities,
 		},
-		entities,
+		warnings: mapped.warnings,
 	};
 }

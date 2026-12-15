@@ -1,3 +1,12 @@
+export type {
+	PluginConfigContract,
+	PluginConfigField,
+} from "@firewake/sdk";
+export {
+	DEFAULT_IMAGE_ACCEPT,
+	HEX_COLOR_PATTERN,
+	isValidHexColor,
+} from "@firewake/sdk";
 export {
 	detectPackageManager,
 	isSupportedPackageManager,
@@ -10,7 +19,10 @@ export {
 	type TrustPromptCallback,
 	type TrustPromptRequest,
 } from "./commands/run";
-export { buildWorkspaceTemplateContext } from "./generate/context";
+export {
+	type BuildWorkspaceTemplateContextResult,
+	buildWorkspaceTemplateContext,
+} from "./generate/context";
 export {
 	type GeneratedFileSummary,
 	type GenerateWorkspaceOptions,
@@ -20,6 +32,8 @@ export {
 export {
 	type GenerationIssue,
 	type GenerationIssueCode,
+	type GenerationWarning,
+	type GenerationWarningCode,
 	type PlanGenerationOptions,
 	type PlanGenerationResult,
 	type PlannedGeneratedFile,
@@ -135,6 +149,15 @@ export {
 	type ResolvePluginSpecResult,
 	resolvePluginSpec,
 } from "./plugins/resolve-spec";
+export {
+	findInstalledPluginById,
+	type InstalledPluginEntry,
+	type InvalidPluginEntry,
+	type MissingPluginEntry,
+	type PluginScanResult,
+	type ScannedPluginEntry,
+	scanInstalledPlugins,
+} from "./plugins/scan-plugins";
 export type {
 	CreateWorkspaceIssue,
 	CreateWorkspaceIssueCode,
@@ -143,7 +166,6 @@ export type {
 	CreateWorkspaceStage,
 } from "./workspace/create-workspace";
 export { createWorkspace } from "./workspace/create-workspace";
-
 export type {
 	LoadedWorkspace,
 	LoadWorkspaceResult,
@@ -156,17 +178,47 @@ export {
 	readWorkspaceSnapshot,
 } from "./workspace/load-workspace";
 export {
+	bytesToImageDataUrl,
+	type ClearWorkspacePluginImageAssetOptions,
+	type ClearWorkspacePluginImageAssetResult,
+	clearWorkspacePluginImageAsset,
+	imageMimeTypeForExtension,
+	MAX_PLUGIN_IMAGE_BYTES,
+	type PluginImagePreview,
+	readWorkspacePluginImagePreviews,
+	type SaveWorkspacePluginImageAssetOptions,
+	type SaveWorkspacePluginImageAssetResult,
+	saveWorkspacePluginImageAsset,
+} from "./workspace/plugin-assets";
+export {
+	allowedImageExtensions,
+	buildPluginConfigPatch,
+	derivePublicAssetUrl,
+	isAllowedImageExtension,
+	type PluginConfigPatchIssue,
+	type PluginConfigResolveWarning,
+	type ResolvedPluginConfigValues,
+	renderImageOutputPath,
+	resolvePluginConfigValues,
+} from "./workspace/plugin-config";
+export {
 	type UpdateWorkspaceIssue,
 	type UpdateWorkspaceNameOptions,
 	type UpdateWorkspaceNameResult,
 	type UpdateWorkspaceOptions,
+	type UpdateWorkspacePluginConfigOptions,
+	type UpdateWorkspacePluginConfigResult,
 	type UpdateWorkspaceResult,
 	updateWorkspace,
 	updateWorkspaceName,
+	updateWorkspacePluginConfig,
 	type WorkspacePatchOperation,
 } from "./workspace/update-workspace";
 export {
 	type WorkspaceConfig,
+	type WorkspacePluginConfigValue,
+	type WorkspacePluginConfigValues,
+	type WorkspacePluginsConfig,
 	workspaceSchema,
 	workspaceTypeSchema,
 } from "./workspace/workspace.schema";
@@ -176,18 +228,21 @@ export {
 	workspaceNameSchema,
 } from "./workspace/workspace-name";
 export {
+	WORKSPACE_ASSETS_DIR_NAME,
 	WORKSPACE_CONFIG_FILE_NAME,
 	WORKSPACE_DIRECTORY_NAME,
 	WORKSPACE_GITIGNORE_FILE_NAME,
 	WORKSPACE_NODE_MODULES_DIR_NAME,
 	WORKSPACE_PACKAGE_JSON_FILE_NAME,
 	WORKSPACE_PACKAGE_LOCK_FILE_NAME,
+	workspaceAssetsDirectory,
 	workspaceConfigDirectory,
 	workspaceConfigPath,
 	workspaceGitignorePath,
 	workspaceNodeModulesDirectory,
 	workspacePackageJsonPath,
 	workspacePackageLockPath,
+	workspacePluginAssetsDirectory,
 } from "./workspace/workspace-paths";
 
 export type { YamlIssue, YamlResult } from "./yaml/parse-yaml";

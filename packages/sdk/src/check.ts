@@ -11,6 +11,7 @@ import {
 import { renderPluginCommands } from "./render";
 import {
 	readPluginTemplateSource,
+	resolvePluginAssetSource,
 	validateTemplateSyntax,
 } from "./template-render";
 
@@ -173,6 +174,23 @@ export async function checkPlugin(
 					code: issue.code,
 					message: `firewake.templates.${template.id}: ${issue.message}`,
 					file: template.source,
+				});
+			}
+		}
+	}
+
+	for (const field of plugin.manifest.config?.fields ?? []) {
+		if (field.type !== "image" || field.defaultAsset === undefined) continue;
+		const assetResult = await resolvePluginAssetSource(
+			directory,
+			field.defaultAsset,
+		);
+		if (!assetResult.success) {
+			for (const issue of assetResult.issues) {
+				issues.push({
+					code: issue.code,
+					message: `firewake.config.fields.${field.key}.defaultAsset: ${issue.message}`,
+					file: field.defaultAsset,
 				});
 			}
 		}

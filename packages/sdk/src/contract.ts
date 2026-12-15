@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 import validateNpmPackageName from "validate-npm-package-name";
 import { z } from "zod";
 
@@ -19,6 +19,43 @@ export const SUPPORTED_PACKAGE_MANAGERS = [
 export type PackageManager = (typeof SUPPORTED_PACKAGE_MANAGERS)[number];
 
 export const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+export const PLUGIN_CONFIG_FIELD_TYPES = [
+	"string",
+	"text",
+	"image",
+	"color",
+] as const;
+export type PluginConfigFieldType = (typeof PLUGIN_CONFIG_FIELD_TYPES)[number];
+
+export const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+
+export const IMAGE_EXTENSION_PATTERN = /^\.[a-z0-9]{1,10}$/;
+
+export const DEFAULT_IMAGE_ACCEPT = [
+	".png",
+	".svg",
+	".webp",
+	".jpg",
+	".jpeg",
+	".ico",
+] as const;
+
+export function isValidHexColor(value: string): boolean {
+	return HEX_COLOR_PATTERN.test(value);
+}
+
+export const PLUGIN_CONFIG_STUDIO_PLACEMENTS = ["project"] as const;
+export type PluginConfigStudioPlacement =
+	(typeof PLUGIN_CONFIG_STUDIO_PLACEMENTS)[number];
+
+export const PLUGIN_CONFIG_FIELD_KEY_PATTERN = /^[a-z][a-zA-Z0-9_-]*$/;
+
+const RESERVED_CONFIG_FIELD_KEYS = new Set([
+	"__proto__",
+	"constructor",
+	"prototype",
+]);
 
 export const COMMAND_CONTEXT_KEYS = [
 	"projectName",
@@ -105,6 +142,227 @@ export interface PluginTemplateEntry {
 	description?: string;
 }
 
+export const pluginConfigFieldKeySchema = z
+	.string()
+	.regex(
+		PLUGIN_CONFIG_FIELD_KEY_PATTERN,
+		"Config field key must start with a lowercase letter and contain only letters, digits, underscores, or hyphens (e.g. 'title').",
+	)
+	.refine(
+		(key) => !RESERVED_CONFIG_FIELD_KEYS.has(key),
+		"Config field key must not use a reserved JavaScript property name.",
+	);
+
+export const pluginConfigFieldTypeSchema = z.enum(PLUGIN_CONFIG_FIELD_TYPES);
+
+export const pluginConfigStudioPlacementSchema = z.enum(
+	PLUGIN_CONFIG_STUDIO_PLACEMENTS,
+);
+
+export const pluginConfigFieldStudioSchema = z.looseObject({
+	placement: pluginConfigStudioPlacementSchema,
+});
+
+export interface PluginConfigFieldStudio {
+	placement: PluginConfigStudioPlacement;
+}
+
+function isSafeRelativeAssetPath(
+	value: string,
+	options: { allowExtensionPlaceholder: boolean; disallowFirewakeDir: boolean },
+): boolean {
+	if (value.length === 0 || /[\0\r\n\\]/.test(value)) return false;
+	if (value.startsWith("/") || /^[a-zA-Z]:/.test(value)) return false;
+
+	const placeholders = value.match(/\{\{[^}]*\}\}/g) ?? [];
+	for (const token of placeholders) {
+		if (!options.allowExtensionPlaceholder || token !== "{{extension}}") {
+			return false;
+		}
+	}
+	if (value.replaceAll("{{extension}}", ".ext").includes("{{")) return false;
+
+	const sample = value.replaceAll("{{extension}}", ".ext");
+	const segments = sample.split("/");
+	if (
+		segments.some(
+			(segment) => segment === "" || segment === "." || segment === "..",
+		)
+	) {
+		return false;
+	}
+	if (options.disallowFirewakeDir && segments[0] === "firewake") {
+		return false;
+	}
+	return true;
+}
+
+export const pluginConfigFieldSchema = z
+	.looseObject({
+		key: pluginConfigFieldKeySchema,
+		type: pluginConfigFieldTypeSchema,
+		label: z.string().trim().min(1, "Field label must not be empty."),
+		description: z
+			.string()
+			.trim()
+			.min(1, "description must not be empty.")
+			.optional(),
+		placeholder: z
+			.string()
+			.trim()
+			.min(1, "placeholder must not be empty.")
+			.optional(),
+		required: z.boolean().optional(),
+		default: z.string().trim().min(1, "default must not be empty.").optional(),
+		accept: z
+			.array(
+				z
+					.string()
+					.trim()
+					.regex(
+						IMAGE_EXTENSION_PATTERN,
+						"accept entries must be lowercase file extensions starting with a dot (e.g. '.svg', '.png').",
+					),
+			)
+			.min(1, "accept must contain at least one file extension.")
+			.optional(),
+		output: z.string().trim().min(1, "output must not be empty.").optional(),
+		defaultAsset: z
+			.string()
+			.trim()
+			.min(1, "defaultAsset must not be empty.")
+			.optional(),
+		studio: pluginConfigFieldStudioSchema.optional(),
+	})
+	.superRefine((field, ctx) => {
+		if (field.type === "image") {
+			if (field.output === undefined) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["output"],
+					message: 'Image config fields must declare an "output" path.',
+				});
+			} else if (
+				!isSafeRelativeAssetPath(field.output, {
+					allowExtensionPlaceholder: true,
+					disallowFirewakeDir: true,
+				})
+			) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["output"],
+					message:
+						'Image "output" must be a relative path outside "firewake/" (optional {{extension}} placeholder only).',
+				});
+			}
+
+			if (field.default !== undefined) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["default"],
+					message:
+						'Image config fields use "defaultAsset" instead of "default".',
+				});
+			}
+
+			if (field.defaultAsset !== undefined) {
+				if (
+					!isSafeRelativeAssetPath(field.defaultAsset, {
+						allowExtensionPlaceholder: false,
+						disallowFirewakeDir: false,
+					})
+				) {
+					ctx.addIssue({
+						code: "custom",
+						path: ["defaultAsset"],
+						message:
+							'Image "defaultAsset" must be a safe relative path inside the plugin package.',
+					});
+				} else {
+					const ext = extname(field.defaultAsset).toLowerCase();
+					const allowed: readonly string[] =
+						field.accept ?? DEFAULT_IMAGE_ACCEPT;
+					if (ext.length === 0 || !allowed.includes(ext)) {
+						ctx.addIssue({
+							code: "custom",
+							path: ["defaultAsset"],
+							message: `Image "defaultAsset" extension "${ext || "(none)"}" is not allowed by accept (${allowed.join(", ")}).`,
+						});
+					}
+				}
+			}
+		} else {
+			if (field.accept !== undefined) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["accept"],
+					message: '"accept" is only supported on image config fields.',
+				});
+			}
+			if (field.output !== undefined) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["output"],
+					message: '"output" is only supported on image config fields.',
+				});
+			}
+			if (field.defaultAsset !== undefined) {
+				ctx.addIssue({
+					code: "custom",
+					path: ["defaultAsset"],
+					message: '"defaultAsset" is only supported on image config fields.',
+				});
+			}
+		}
+
+		if (
+			field.type === "color" &&
+			field.default !== undefined &&
+			!isValidHexColor(field.default)
+		) {
+			ctx.addIssue({
+				code: "custom",
+				path: ["default"],
+				message:
+					'Color field "default" must be a valid hex color (#RRGGBB or #RRGGBBAA).',
+			});
+		}
+	});
+
+export interface PluginConfigField {
+	key: string;
+	type: PluginConfigFieldType;
+	label: string;
+	description?: string;
+	placeholder?: string;
+	required?: boolean;
+	default?: string;
+	accept?: string[];
+	output?: string;
+	defaultAsset?: string;
+	studio?: PluginConfigFieldStudio;
+}
+
+export const pluginConfigSchema = z.looseObject({
+	fields: z.array(pluginConfigFieldSchema).superRefine((fields, ctx) => {
+		const seen = new Set<string>();
+		for (const [index, field] of fields.entries()) {
+			if (seen.has(field.key)) {
+				ctx.addIssue({
+					code: "custom",
+					path: [index, "key"],
+					message: `Duplicate config field key "${field.key}".`,
+				});
+			}
+			seen.add(field.key);
+		}
+	}),
+});
+
+export interface PluginConfigContract {
+	fields: PluginConfigField[];
+}
+
 export const firewakePluginBlockSchema = z.looseObject({
 	pluginVersion: z.literal(PLUGIN_VERSION),
 	id: pluginIdSchema,
@@ -117,6 +375,7 @@ export const firewakePluginBlockSchema = z.looseObject({
 		.optional(),
 	commands: pluginCommandsSchema.optional(),
 	templates: pluginTemplatesSchema.optional(),
+	config: pluginConfigSchema.optional(),
 });
 
 export function isValidNpmPackageName(name: string): boolean {
@@ -161,6 +420,7 @@ export interface PluginManifest {
 	description?: string;
 	commands?: PluginCommands;
 	templates?: PluginTemplateEntry[];
+	config?: PluginConfigContract;
 }
 
 export interface PluginPackageInfo {
@@ -252,6 +512,41 @@ export function parsePluginPackageJson(raw: unknown): ParsePluginPackageResult {
 									? { description: entry.description }
 									: {}),
 							})),
+						}
+					: {}),
+				...(firewake.config !== undefined
+					? {
+							config: {
+								fields: firewake.config.fields.map((field) => ({
+									key: field.key,
+									type: field.type,
+									label: field.label,
+									...(field.description !== undefined
+										? { description: field.description }
+										: {}),
+									...(field.placeholder !== undefined
+										? { placeholder: field.placeholder }
+										: {}),
+									...(field.required !== undefined
+										? { required: field.required }
+										: {}),
+									...(field.default !== undefined
+										? { default: field.default }
+										: {}),
+									...(field.accept !== undefined
+										? { accept: [...field.accept] }
+										: {}),
+									...(field.output !== undefined
+										? { output: field.output }
+										: {}),
+									...(field.defaultAsset !== undefined
+										? { defaultAsset: field.defaultAsset }
+										: {}),
+									...(field.studio !== undefined
+										? { studio: { placement: field.studio.placement } }
+										: {}),
+								})),
+							},
 						}
 					: {}),
 			},

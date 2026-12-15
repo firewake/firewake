@@ -324,20 +324,36 @@ function GenerateWorkspaceView({
 					<AlertTriangle className="text-amber-600 dark:text-amber-400" />
 					<AlertTitle>
 						{plan.warnings.length}{" "}
-						{plan.warnings.length === 1
-							? "model relation warning"
-							: "model relation warnings"}
+						{plan.warnings.length === 1 ? "warning" : "warnings"}
 					</AlertTitle>
-					<AlertDescription className="text-xs">
-						Generation can still run, but some relations reference missing
-						targets.{" "}
-						<Link
-							to="/models"
-							search={{}}
-							className="font-medium underline underline-offset-4"
-						>
-							Review models
-						</Link>
+					<AlertDescription className="space-y-2 text-xs">
+						<p>
+							Generation can still run. Review the messages below before
+							continuing.
+						</p>
+						<ul className="space-y-1">
+							{plan.warnings.map((warning) => (
+								<li key={`${warning.code}:${warning.message}`}>
+									<span className="font-mono font-semibold">
+										{warning.code}
+									</span>
+									<span className="wrap-anywhere"> — {warning.message}</span>
+								</li>
+							))}
+						</ul>
+						{plan.warnings.some((warning) =>
+							warning.code.startsWith("UNKNOWN_RELATION"),
+						) && (
+							<p>
+								<Link
+									to="/models"
+									search={{}}
+									className="font-medium underline underline-offset-4"
+								>
+									Review models
+								</Link>
+							</p>
+						)}
 					</AlertDescription>
 				</Alert>
 			)}

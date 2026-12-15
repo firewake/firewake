@@ -1,10 +1,19 @@
 export const TEMPLATE_SCOPES = ["workspace", "entity"] as const;
 export type TemplateScope = (typeof TEMPLATE_SCOPES)[number];
 
+export type TemplatePluginConfigValue = string | null;
+export type TemplatePluginConfigValues = Readonly<
+	Record<string, TemplatePluginConfigValue>
+>;
+export type TemplatePluginConfigMap = Readonly<
+	Record<string, TemplatePluginConfigValues>
+>;
+
 export interface TemplateWorkspaceContext {
 	name: string;
 	schemaVersion: number;
 	type: string | null;
+	plugins: TemplatePluginConfigMap;
 }
 
 export interface TemplateAttributeContext {

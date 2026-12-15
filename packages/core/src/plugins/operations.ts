@@ -1,6 +1,7 @@
 import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
+	type PluginConfigContract,
 	type PluginKind,
 	type PluginPackageInfo,
 	readPluginPackage,
@@ -9,8 +10,10 @@ import {
 import {
 	type LoadedWorkspace,
 	loadWorkspace,
+	readWorkspaceSnapshot,
 	type WorkspaceIssue,
 } from "../workspace/load-workspace";
+import { updateWorkspace } from "../workspace/update-workspace";
 import {
 	workspaceConfigDirectory,
 	workspaceGitignorePath,
@@ -33,6 +36,7 @@ import {
 	withToolingLock,
 } from "./project-tooling";
 import { resolvePluginSpec } from "./resolve-spec";
+import { scanInstalledPlugins } from "./scan-plugins";
 
 export type PluginOperationIssueCode =
 	| WorkspaceIssue["code"]
@@ -60,6 +64,7 @@ export interface WorkspacePluginEntry {
 	kind?: PluginKind;
 	displayName?: string;
 	description?: string;
+	config?: PluginConfigContract;
 	invalidMessage?: string;
 }
 
@@ -193,61 +198,65 @@ export async function listPlugins(
 	const loaded = await loadWorkspace(root);
 	if (!loaded.success) return { success: false, issues: loaded.issues };
 
-	const tooling = await readToolingDependencies(root);
-	if (!tooling.success) return fail("PLUGIN_INVALID", tooling.message);
-
 	const activeType = loaded.workspace.config.type;
+	const scan = await scanInstalledPlugins(root, {
+		...(activeType !== undefined ? { activeTypeFirst: activeType } : {}),
+	});
+	if (!scan.success) return fail("PLUGIN_INVALID", scan.message);
+
 	const entries: WorkspacePluginEntry[] = [];
 	let needsInstall = false;
 
-	const names = Object.keys(tooling.dependencies).sort((a, b) => {
-		if (a === activeType) return -1;
-		if (b === activeType) return 1;
-		return a.localeCompare(b);
-	});
+	for (const entry of scan.entries) {
+		const isActiveType = activeType === entry.packageName;
 
-	for (const packageName of names) {
-		const declaredVersion = tooling.dependencies[packageName] ?? "";
-		const installed = await isPluginInstalled(root, packageName);
-		const isActiveType = activeType === packageName;
-
-		if (!installed) {
+		if (entry.status === "missing") {
 			needsInstall = true;
 			entries.push({
-				packageName,
-				declaredVersion,
+				packageName: entry.packageName,
+				declaredVersion: entry.declaredVersion,
 				installed: false,
 				isActiveType,
 			});
 			continue;
 		}
 
-		const pkg = await readPluginPackage(
-			installedPluginDirectory(root, packageName),
-		);
-		if (!pkg.success) {
+		if (entry.status === "invalid") {
 			entries.push({
-				packageName,
-				declaredVersion,
+				packageName: entry.packageName,
+				declaredVersion: entry.declaredVersion,
 				installed: true,
 				isActiveType,
-				invalidMessage: pkg.issues.map((issue) => issue.message).join(" "),
+				invalidMessage: entry.message,
 			});
 			continue;
 		}
 
+		const pluginId = entry.info.manifest.id;
+		const duplicatePackages = scan.duplicateIds.get(pluginId);
+		const invalidMessage =
+			duplicatePackages !== undefined
+				? `Duplicate plugin id "${pluginId}" also declared by: ${duplicatePackages
+						.filter((name) => name !== entry.packageName)
+						.join(", ")}.`
+				: undefined;
+
 		entries.push({
-			packageName,
-			declaredVersion,
+			packageName: entry.packageName,
+			declaredVersion: entry.declaredVersion,
 			installed: true,
 			isActiveType,
-			installedVersion: pkg.plugin.version,
-			id: pkg.plugin.manifest.id,
-			kind: pkg.plugin.manifest.kind,
-			displayName: pkg.plugin.manifest.displayName,
-			...(pkg.plugin.manifest.description !== undefined
-				? { description: pkg.plugin.manifest.description }
+			installedVersion: entry.info.version,
+			id: pluginId,
+			kind: entry.info.manifest.kind,
+			displayName: entry.info.manifest.displayName,
+			...(entry.info.manifest.description !== undefined
+				? { description: entry.info.manifest.description }
 				: {}),
+			...(entry.info.manifest.config !== undefined
+				? { config: entry.info.manifest.config }
+				: {}),
+			...(invalidMessage !== undefined ? { invalidMessage } : {}),
 		});
 	}
 
@@ -350,12 +359,42 @@ export async function removePlugin(
 				);
 			}
 
+			let pluginId: string | undefined;
+			if (await isPluginInstalled(root, packageName)) {
+				const pkg = await readPluginPackage(
+					installedPluginDirectory(root, packageName),
+				);
+				if (pkg.success) {
+					pluginId = pkg.plugin.manifest.id;
+				}
+			}
+
 			const uninstallResult = await npmUninstallPackages(
 				workspaceConfigDirectory(root),
 				[packageName],
 			);
 			if (!uninstallResult.success) {
 				return fail(uninstallResult.code, uninstallResult.message);
+			}
+
+			if (
+				pluginId !== undefined &&
+				workspace.config.plugins?.[pluginId] !== undefined
+			) {
+				const snapshot = await readWorkspaceSnapshot(root);
+				if (snapshot.success) {
+					await updateWorkspace({
+						rootDirectory: root,
+						revision: snapshot.revision,
+						patch: [
+							{
+								path: ["plugins", pluginId],
+								delete: true,
+								pruneEmptyParent: true,
+							},
+						],
+					});
+				}
 			}
 
 			return { success: true, packageName };

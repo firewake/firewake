@@ -1,6 +1,6 @@
 {
 	"name": "@firewake/plugin-nextjs",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Next.js App Router project-type plugin for Firewake.",
 	"license": "MIT",
 	"publishConfig": {
@@ -16,6 +16,7 @@
 	},
 	"homepage": "https://github.com/firewake/firewake#readme",
 	"files": [
+		"assets",
 		"templates",
 		"README.md",
 		"LICENSE"
@@ -42,6 +43,7 @@
 						"{{projectName}}",
 						"--ts",
 						"--eslint",
+						"--tailwind",
 						"--app",
 						"--src-dir",
 						"--use-npm",
@@ -56,6 +58,7 @@
 						"{{projectName}}",
 						"--ts",
 						"--eslint",
+						"--tailwind",
 						"--app",
 						"--src-dir",
 						"--use-pnpm",
@@ -64,19 +67,118 @@
 				]
 			}
 		},
+		"config": {
+			"fields": [
+				{
+					"key": "title",
+					"type": "string",
+					"label": "Page title",
+					"description": "Default document title shown in browser tabs, navbar, and homepage hero. Falls back to the project name when empty.",
+					"placeholder": "My Next.js App",
+					"required": false,
+					"studio": {
+						"placement": "project"
+					}
+				},
+				{
+					"key": "description",
+					"type": "text",
+					"label": "Meta description",
+					"description": "Default metadata description and homepage lead copy.",
+					"placeholder": "Describe your application",
+					"required": false,
+					"studio": {
+						"placement": "project"
+					}
+				},
+				{
+					"key": "logo",
+					"type": "image",
+					"label": "Brand logo",
+					"description": "Displayed in the navigation bar and homepage hero. Uses the Firewake default emblem when unset.",
+					"accept": [
+						".svg",
+						".png",
+						".webp"
+					],
+					"output": "public/brand/logo{{extension}}",
+					"defaultAsset": "assets/default-logo.svg",
+					"studio": {
+						"placement": "project"
+					}
+				},
+				{
+					"key": "favicon",
+					"type": "image",
+					"label": "Favicon",
+					"description": "Copied to src/app/icon.* for Next.js App Router metadata. Uses the Firewake default icon when unset.",
+					"accept": [
+						".svg",
+						".png",
+						".ico"
+					],
+					"output": "src/app/icon{{extension}}",
+					"defaultAsset": "assets/default-favicon.svg",
+					"studio": {
+						"placement": "project"
+					}
+				},
+				{
+					"key": "primaryColor",
+					"type": "color",
+					"label": "Primary color",
+					"description": "Brand accent color written to --primary in src/app/globals.css.",
+					"default": "#e25822",
+					"studio": {
+						"placement": "project"
+					}
+				},
+				{
+					"key": "primaryForeground",
+					"type": "color",
+					"label": "Primary foreground",
+					"description": "Text color rendered on top of --primary surfaces (--primary-foreground).",
+					"default": "#ffffff",
+					"studio": {
+						"placement": "project"
+					}
+				}
+			]
+		},
 		"templates": [
+			{
+				"id": "globals-css",
+				"scope": "workspace",
+				"source": "templates/globals.css.hbs",
+				"output": "src/app/globals.css",
+				"description": "Tailwind CSS theme tokens (--primary, --primary-foreground, surfaces) from plugins.nextjs"
+			},
+			{
+				"id": "root-layout",
+				"scope": "workspace",
+				"source": "templates/layout.tsx.hbs",
+				"output": "src/app/layout.tsx",
+				"description": "Next.js App Router root layout with brand navbar and metadata"
+			},
+			{
+				"id": "home-page",
+				"scope": "workspace",
+				"source": "templates/page.tsx.hbs",
+				"output": "src/app/page.tsx",
+				"description": "Firewake-styled starter homepage with brand hero and domain model overview"
+			},
 			{
 				"id": "entity-types",
 				"scope": "entity",
 				"source": "templates/entity.ts.hbs",
-				"output": "src/generated/models/{{entity.name}}.ts",
+				"output": "src/models/{{entity.name}}.ts",
 				"description": "TypeScript interface for each Firewake entity model"
 			},
 			{
 				"id": "entity-index",
 				"scope": "workspace",
 				"source": "templates/index.ts.hbs",
-				"output": "src/generated/models/index.ts",
+				"output": "src/models/index.ts",
 				"description": "Barrel export for all generated entity interfaces"
 			}
 		]

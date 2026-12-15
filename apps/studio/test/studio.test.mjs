@@ -8,6 +8,8 @@ import { test } from "node:test";
 import {
 	createModel,
 	createWorkspace,
+	readWorkspaceSnapshot,
+	updateWorkspacePluginConfig,
 	upsertModelRelation,
 } from "@firewake/core";
 import { startMockRegistry } from "../../../packages/core/test/mock-registry.mjs";
@@ -54,18 +56,55 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 						default: [[process.execPath, "-e", "process.exit(0)"]],
 					},
 				},
+				config: {
+					fields: [
+						{
+							key: "title",
+							type: "string",
+							label: "Page title",
+							description: "Shown in browser tabs",
+							required: false,
+							studio: { placement: "project" },
+						},
+						{
+							key: "description",
+							type: "text",
+							label: "Meta description",
+							required: false,
+							studio: { placement: "project" },
+						},
+						{
+							key: "logo",
+							type: "image",
+							label: "Brand logo",
+							accept: [".svg", ".png"],
+							output: "public/brand/logo{{extension}}",
+							defaultAsset: "assets/default-logo.svg",
+							studio: { placement: "project" },
+						},
+						{
+							key: "primaryColor",
+							type: "color",
+							label: "Primary color",
+							default: "#e25822",
+							studio: { placement: "project" },
+						},
+					],
+				},
 				templates: [
 					{
 						id: "entity-types",
 						scope: "entity",
 						source: "templates/entity.ts.hbs",
-						output: "src/generated/{{entity.name}}.ts",
+						output: "src/models/{{entity.name}}.ts",
 						description: "Generated entity interface",
 					},
 				],
 			},
 		},
 		{
+			"assets/default-logo.svg":
+				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#e25822"/></svg>\n',
 			"templates/entity.ts.hbs":
 				"export interface {{pascalCase entity.name}} {}\n",
 		},
@@ -144,6 +183,42 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		const projectHtml = await projectRes.text();
 		assert.match(projectHtml, /Project type/);
 		assert.match(projectHtml, /Fake Type/);
+		assert.match(projectHtml, /Fake Type settings/);
+		assert.match(projectHtml, /Page title/);
+		assert.match(projectHtml, /Meta description/);
+		assert.match(projectHtml, /Brand logo/);
+		assert.match(projectHtml, /Plugin default asset/);
+		assert.match(projectHtml, /Primary color/);
+		assert.match(projectHtml, /type="color"/);
+
+		// Save plugin config and verify Studio renders updated values + rejects stale revisions.
+		const snapshot = await readWorkspaceSnapshot(projectRoot);
+		assert.equal(snapshot.success, true);
+		const savedConfig = await updateWorkspacePluginConfig({
+			rootDirectory: projectRoot,
+			pluginId: "fake-type",
+			values: {
+				title: "Studio Bakery",
+				description: "Warm croissants",
+			},
+			revision: snapshot.revision,
+		});
+		assert.equal(savedConfig.success, true);
+
+		const staleConfig = await updateWorkspacePluginConfig({
+			rootDirectory: projectRoot,
+			pluginId: "fake-type",
+			values: { title: "Stale" },
+			revision: snapshot.revision,
+		});
+		assert.equal(staleConfig.success, false);
+		assert.equal(staleConfig.issues[0]?.code, "WORKSPACE_CHANGED");
+
+		const updatedProjectRes = await fetch(`${studio.url}/project`);
+		assert.equal(updatedProjectRes.status, 200);
+		const updatedProjectHtml = await updatedProjectRes.text();
+		assert.match(updatedProjectHtml, /Studio Bakery/);
+		assert.match(updatedProjectHtml, /Warm croissants/);
 
 		const modelsListRes = await fetch(`${studio.url}/models`);
 		assert.equal(modelsListRes.status, 200);
@@ -184,7 +259,7 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		const generateHtml = await generateRes.text();
 		assert.match(generateHtml, /Templates/);
 		assert.match(generateHtml, /entity-types/);
-		assert.match(generateHtml, /src\/generated\/\{\{entity\.name\}\}\.ts/);
+		assert.match(generateHtml, /src\/models\/\{\{entity\.name\}\}\.ts/);
 		assert.match(generateHtml, /Planned output/);
 		assert.match(generateHtml, /product\.ts/);
 		assert.match(generateHtml, /customer\.ts/);

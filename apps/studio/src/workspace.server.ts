@@ -1,14 +1,18 @@
 import {
 	addPlugin,
+	clearWorkspacePluginImageAsset,
 	generateWorkspace,
 	installPlugins,
 	listPlugins,
 	planGeneration,
 	readModelsSnapshot,
+	readWorkspacePluginImagePreviews,
 	readWorkspaceSnapshot,
 	removePlugin,
+	saveWorkspacePluginImageAsset,
 	updatePlugin,
 	updateWorkspaceName,
+	updateWorkspacePluginConfig,
 } from "@firewake/core";
 import { getRequest } from "@tanstack/react-start/server";
 import { readWorkspaceGit } from "./workspace-git.server";
@@ -82,6 +86,10 @@ export async function loadStudioWorkspace() {
 	};
 }
 
+export function loadStudioPluginImagePreviews() {
+	return readWorkspacePluginImagePreviews(projectRoot());
+}
+
 export function loadStudioWorkspaceGit() {
 	return readWorkspaceGit(projectRoot());
 }
@@ -91,6 +99,45 @@ export function saveStudioWorkspaceName(data: {
 	revision: string;
 }) {
 	return updateWorkspaceName({ ...data, rootDirectory: projectRoot() });
+}
+
+export function saveStudioWorkspacePluginConfig(data: {
+	pluginId: string;
+	values: Record<string, string | null>;
+	revision: string;
+}) {
+	return updateWorkspacePluginConfig({
+		...data,
+		rootDirectory: projectRoot(),
+	});
+}
+
+export async function uploadStudioWorkspacePluginImage(data: {
+	pluginId: string;
+	fieldKey: string;
+	revision: string;
+	file: File;
+}) {
+	const bytes = new Uint8Array(await data.file.arrayBuffer());
+	return saveWorkspacePluginImageAsset({
+		rootDirectory: projectRoot(),
+		pluginId: data.pluginId,
+		fieldKey: data.fieldKey,
+		fileName: data.file.name,
+		bytes,
+		revision: data.revision,
+	});
+}
+
+export function clearStudioWorkspacePluginImage(data: {
+	pluginId: string;
+	fieldKey: string;
+	revision: string;
+}) {
+	return clearWorkspacePluginImageAsset({
+		...data,
+		rootDirectory: projectRoot(),
+	});
 }
 
 export function addStudioPlugin(data: { spec: string }) {
@@ -124,7 +171,7 @@ export function loadStudioGenerationPlan() {
 }
 
 export function generateStudioWorkspace(data?: {
-	selectedTemplates?: string[] | undefined;
+	selectedTemplates?: string[];
 }) {
 	return generateWorkspace({
 		rootDirectory: projectRoot(),

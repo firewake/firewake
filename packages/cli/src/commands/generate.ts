@@ -1,3 +1,4 @@
+import { relative } from "node:path";
 import { generateWorkspace } from "@firewake/core";
 import { Command } from "@oclif/core";
 
@@ -48,6 +49,9 @@ export default class Generate extends Command {
 		for (const file of result.files) {
 			const status = file.existedBefore ? "updated" : "created";
 			this.log(`  ${status.padEnd(7)} ${file.relativePath}`);
+			for (const stalePath of file.cleanupPaths ?? []) {
+				this.log(`  removed ${relative(cwd, stalePath).replaceAll("\\", "/")}`);
+			}
 		}
 
 		const fileSummary = `${result.files.length} ${result.files.length === 1 ? "file" : "files"}`;

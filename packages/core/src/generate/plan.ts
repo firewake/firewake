@@ -1,33 +1,35 @@
-import { lstat } from "node:fs/promises";
-import { relative, resolve } from "node:path";
+import { lstat, readFile, realpath, stat } from "node:fs/promises";
+import { extname, relative, resolve } from "node:path";
 import {
 	compileTemplate,
 	type EntityTemplateContext,
+	type PluginConfigField,
 	type PluginKind,
 	type PluginPackageInfo,
 	type PluginTemplateEntry,
-	readPluginPackage,
 	readPluginTemplateSource,
+	resolvePluginAssetSource,
 	type TemplateRenderContext,
 	type TemplateScope,
 	type WorkspaceTemplateContext,
 } from "@firewake/sdk";
 import isPathInside from "is-path-inside";
 
-import {
-	loadModels,
-	type ModelIssue,
-	type ModelIssueCode,
-} from "../models/load-models";
-import {
-	installedPluginDirectory,
-	isPluginInstalled,
-	readToolingDependencies,
-} from "../plugins/project-tooling";
+import { loadModels, type ModelIssueCode } from "../models/load-models";
+import { scanInstalledPlugins } from "../plugins/scan-plugins";
 import {
 	loadWorkspace,
 	type WorkspaceIssue,
 } from "../workspace/load-workspace";
+import {
+	bytesToImageDataUrl,
+	MAX_PLUGIN_IMAGE_BYTES,
+} from "../workspace/plugin-assets";
+import {
+	allowedImageExtensions,
+	isAllowedImageExtension,
+	renderImageOutputPath,
+} from "../workspace/plugin-config";
 import { workspaceConfigDirectory } from "../workspace/workspace-paths";
 import { isFsError } from "../yaml/fs-error";
 import { buildWorkspaceTemplateContext } from "./context";
@@ -42,6 +44,8 @@ export type GenerationIssueCode =
 	| "TEMPLATE_SYNTAX_ERROR"
 	| "TEMPLATE_RENDER_ERROR"
 	| "INVALID_TEMPLATE_SOURCE"
+	| "ASSET_NOT_FOUND"
+	| "INVALID_ASSET_SOURCE"
 	| "INVALID_OUTPUT_PATH"
 	| "GENERATION_PATH_CONFLICT"
 	| "WRITE_FAILED";
@@ -54,8 +58,19 @@ export interface GenerationIssue {
 	templateId?: string;
 }
 
+export type GenerationWarningCode = ModelIssueCode | "INVALID_PLUGIN_CONFIG";
+
+export interface GenerationWarning {
+	code: GenerationWarningCode;
+	message: string;
+	filePath?: string;
+	path?: readonly (string | number)[];
+	pluginId?: string;
+}
+
 export interface PlannedTemplateSummary {
 	key: string;
+	kind?: "template" | "asset";
 	pluginId: string;
 	pluginDisplayName: string;
 	pluginPackage: string;
@@ -70,6 +85,7 @@ export interface PlannedTemplateSummary {
 }
 
 export interface PlannedGeneratedFile {
+	kind: "template" | "asset";
 	templateKey: string;
 	pluginId: string;
 	pluginDisplayName: string;
@@ -84,6 +100,9 @@ export interface PlannedGeneratedFile {
 	sourcePath: string;
 	existedBefore: boolean;
 	content: string;
+	previewDataUrl?: string;
+	byteLength?: number;
+	cleanupPaths?: string[];
 }
 
 export interface PlanGenerationOptions {
@@ -99,7 +118,7 @@ export type PlanGenerationResult =
 			pluginCount: number;
 			templateCount: number;
 			modelCount: number;
-			warnings: ModelIssue[];
+			warnings: GenerationWarning[];
 	  }
 	| {
 			success: false;
@@ -168,47 +187,44 @@ async function loadDeclaredPlugins(
 	| { success: true; plugins: LoadedPlugin[] }
 	| { success: false; issues: GenerationIssue[] }
 > {
-	const toolingResult = await readToolingDependencies(rootDir);
-	if (!toolingResult.success) {
+	const scan = await scanInstalledPlugins(rootDir, {
+		...(activeType !== undefined ? { activeTypeFirst: activeType } : {}),
+	});
+	if (!scan.success) {
 		return {
 			success: false,
-			issues: [{ code: "PLUGIN_INVALID", message: toolingResult.message }],
+			issues: [{ code: "PLUGIN_INVALID", message: scan.message }],
 		};
 	}
-
-	const pluginNames = Object.keys(toolingResult.dependencies).sort(
-		(left, right) => {
-			if (left === activeType) return -1;
-			if (right === activeType) return 1;
-			return left.localeCompare(right, "en");
-		},
-	);
 
 	const issues: GenerationIssue[] = [];
 	const plugins: LoadedPlugin[] = [];
 
-	for (const packageName of pluginNames) {
-		if (!(await isPluginInstalled(rootDir, packageName))) {
+	for (const entry of scan.entries) {
+		if (entry.status === "missing") {
 			issues.push({
 				code: "PLUGIN_NOT_INSTALLED",
-				message: `Plugin "${packageName}" is declared in firewake/package.json but not installed.`,
+				message: `Plugin "${entry.packageName}" is declared in firewake/package.json but not installed.`,
 			});
 			continue;
 		}
 
-		const pluginDir = installedPluginDirectory(rootDir, packageName);
-		const pkgResult = await readPluginPackage(pluginDir);
-		if (!pkgResult.success) {
-			for (const issue of pkgResult.issues) {
-				issues.push({
-					code: issue.code,
-					message: `${packageName}: ${issue.message}`,
-				});
-			}
+		if (entry.status === "invalid") {
+			issues.push({
+				code: "PLUGIN_INVALID",
+				message: `${entry.packageName}: ${entry.message}`,
+			});
 			continue;
 		}
 
-		plugins.push({ pluginDir, info: pkgResult.plugin });
+		plugins.push({ pluginDir: entry.pluginDir, info: entry.info });
+	}
+
+	for (const [pluginId, packages] of scan.duplicateIds) {
+		issues.push({
+			code: "PLUGIN_INVALID",
+			message: `Plugin id "${pluginId}" is declared by multiple packages: ${packages.join(", ")}.`,
+		});
 	}
 
 	return issues.length > 0
@@ -339,6 +355,7 @@ async function planTemplateFiles(params: {
 		}
 
 		const planned: PlannedGeneratedFile = {
+			kind: "template",
 			templateKey,
 			pluginId,
 			pluginDisplayName,
@@ -373,6 +390,308 @@ async function planTemplateFiles(params: {
 		seenTargets.set(conflictKey, planned);
 		files.push(planned);
 	}
+}
+
+async function resolveWorkspaceAssetSource(
+	rootDir: string,
+	realRootDir: string,
+	configuredPath: string,
+): Promise<
+	| { success: true; filePath: string }
+	| {
+			success: false;
+			code: "ASSET_NOT_FOUND" | "INVALID_ASSET_SOURCE";
+			message: string;
+	  }
+> {
+	const candidate = resolve(rootDir, configuredPath);
+	if (!isPathInside(candidate, rootDir)) {
+		return {
+			success: false,
+			code: "INVALID_ASSET_SOURCE",
+			message: `Configured asset "${configuredPath}" must resolve inside the workspace directory.`,
+		};
+	}
+
+	let realCandidate: string;
+	try {
+		realCandidate = await realpath(candidate);
+	} catch (error) {
+		return {
+			success: false,
+			code: "ASSET_NOT_FOUND",
+			message: isFsError(error, "ENOENT")
+				? `Configured asset "${configuredPath}" was not found.`
+				: `Could not resolve configured asset "${configuredPath}".`,
+		};
+	}
+
+	if (!isPathInside(realCandidate, realRootDir)) {
+		return {
+			success: false,
+			code: "INVALID_ASSET_SOURCE",
+			message: `Configured asset "${configuredPath}" resolves outside the workspace directory.`,
+		};
+	}
+
+	try {
+		const info = await stat(realCandidate);
+		if (!info.isFile()) {
+			return {
+				success: false,
+				code: "ASSET_NOT_FOUND",
+				message: `Configured asset "${configuredPath}" is a directory, not a file.`,
+			};
+		}
+	} catch (error) {
+		return {
+			success: false,
+			code: "ASSET_NOT_FOUND",
+			message:
+				error instanceof Error
+					? `Could not inspect configured asset "${configuredPath}": ${error.message}`
+					: `Could not inspect configured asset "${configuredPath}".`,
+		};
+	}
+
+	return { success: true, filePath: realCandidate };
+}
+
+async function planPluginImageField(params: {
+	plugin: LoadedPlugin;
+	field: PluginConfigField;
+	configuredValue: string | undefined;
+	selectedSet: ReadonlySet<string> | undefined;
+	rootDir: string;
+	realRootDir: string;
+	firewakeDir: string;
+	templates: PlannedTemplateSummary[];
+	seenTargets: Map<string, PlannedGeneratedFile>;
+	files: PlannedGeneratedFile[];
+	issues: GenerationIssue[];
+}): Promise<void> {
+	const {
+		plugin,
+		field,
+		configuredValue,
+		selectedSet,
+		rootDir,
+		realRootDir,
+		firewakeDir,
+		templates,
+		seenTargets,
+		files,
+		issues,
+	} = params;
+
+	if (field.type !== "image" || field.output === undefined) return;
+
+	const {
+		id: pluginId,
+		displayName: pluginDisplayName,
+		kind: pluginKind,
+	} = plugin.info.manifest;
+	const templateId = `asset:${field.key}`;
+	const templateKey = `${pluginId}/${templateId}`;
+	const selected = selectedSet === undefined || selectedSet.has(templateKey);
+
+	const trimmed = configuredValue?.trim() ?? "";
+	const hasConfigured = trimmed.length > 0;
+	if (!hasConfigured && field.defaultAsset === undefined) {
+		return;
+	}
+
+	const sourceDisplay = hasConfigured
+		? trimmed.replaceAll("\\", "/")
+		: (field.defaultAsset ?? "");
+
+	templates.push({
+		key: templateKey,
+		kind: "asset",
+		pluginId,
+		pluginDisplayName,
+		pluginPackage: plugin.info.packageName,
+		pluginKind,
+		templateId,
+		scope: "workspace",
+		source: sourceDisplay,
+		output: field.output,
+		description: field.description ?? field.label,
+		selected,
+		fileCount: 1,
+	});
+
+	if (!selected) return;
+
+	let sourceAbsolutePath: string;
+	if (hasConfigured) {
+		const resolved = await resolveWorkspaceAssetSource(
+			rootDir,
+			realRootDir,
+			sourceDisplay,
+		);
+		if (!resolved.success) {
+			issues.push({
+				code: resolved.code,
+				message: `Plugin "${pluginId}" asset "${field.key}": ${resolved.message}`,
+				pluginId,
+				templateId,
+			});
+			return;
+		}
+		sourceAbsolutePath = resolved.filePath;
+	} else {
+		const defaultAsset = field.defaultAsset;
+		if (defaultAsset === undefined) {
+			issues.push({
+				code: "ASSET_NOT_FOUND",
+				message: `Plugin "${pluginId}" asset "${field.key}" has no configured path and no defaultAsset.`,
+				pluginId,
+				templateId,
+			});
+			return;
+		}
+		const resolved = await resolvePluginAssetSource(
+			plugin.pluginDir,
+			defaultAsset,
+		);
+		if (!resolved.success) {
+			for (const issue of resolved.issues) {
+				issues.push({
+					code:
+						issue.code === "INVALID_TEMPLATE_SOURCE"
+							? "INVALID_ASSET_SOURCE"
+							: "ASSET_NOT_FOUND",
+					message: `Plugin "${pluginId}" default asset "${field.key}": ${issue.message}`,
+					pluginId,
+					templateId,
+				});
+			}
+			return;
+		}
+		sourceAbsolutePath = resolved.filePath;
+	}
+
+	const ext = extname(sourceAbsolutePath).toLowerCase();
+	if (!isAllowedImageExtension(field, ext)) {
+		issues.push({
+			code: "INVALID_ASSET_SOURCE",
+			message: `Plugin "${pluginId}" asset "${field.key}": extension "${ext || "(none)"}" is not allowed (accepted: ${allowedImageExtensions(field).join(", ")}).`,
+			pluginId,
+			templateId,
+		});
+		return;
+	}
+
+	const renderedOutput = renderImageOutputPath(field.output, ext);
+	const targetCheck = validateOutputTarget(
+		rootDir,
+		firewakeDir,
+		renderedOutput,
+	);
+	if (!targetCheck.success) {
+		issues.push({
+			code: "INVALID_OUTPUT_PATH",
+			message: `Plugin "${pluginId}" asset "${field.key}": ${targetCheck.message}`,
+			pluginId,
+			templateId,
+		});
+		return;
+	}
+
+	const cleanupPaths: string[] = [];
+	if (field.output.includes("{{extension}}")) {
+		for (const candidateExt of allowedImageExtensions(field)) {
+			if (candidateExt === ext) continue;
+			const sibling = validateOutputTarget(
+				rootDir,
+				firewakeDir,
+				renderImageOutputPath(field.output, candidateExt),
+			);
+			if (
+				sibling.success &&
+				sibling.absolutePath !== targetCheck.absolutePath &&
+				(await targetExists(sibling.absolutePath))
+			) {
+				cleanupPaths.push(sibling.absolutePath);
+			}
+		}
+	}
+
+	// create-next-app leaves src/app/favicon.ico beside App Router icon.* files.
+	const normalizedOutput = targetCheck.relativePath.replaceAll("\\", "/");
+	if (/^src\/app\/icon\.[^/]+$/.test(normalizedOutput)) {
+		const faviconIco = validateOutputTarget(
+			rootDir,
+			firewakeDir,
+			"src/app/favicon.ico",
+		);
+		if (
+			faviconIco.success &&
+			faviconIco.absolutePath !== targetCheck.absolutePath &&
+			(await targetExists(faviconIco.absolutePath))
+		) {
+			cleanupPaths.push(faviconIco.absolutePath);
+		}
+	}
+
+	let byteLength: number | undefined;
+	let previewDataUrl: string | undefined;
+	try {
+		const bytes = await readFile(sourceAbsolutePath);
+		byteLength = bytes.byteLength;
+		if (bytes.byteLength <= MAX_PLUGIN_IMAGE_BYTES) {
+			previewDataUrl = bytesToImageDataUrl(bytes, ext);
+		}
+	} catch (error) {
+		issues.push({
+			code: "ASSET_NOT_FOUND",
+			message:
+				error instanceof Error
+					? `Plugin "${pluginId}" asset "${field.key}" could not be read: ${error.message}`
+					: `Plugin "${pluginId}" asset "${field.key}" could not be read.`,
+			pluginId,
+			templateId,
+			filePath: sourceAbsolutePath,
+		});
+		return;
+	}
+
+	const planned: PlannedGeneratedFile = {
+		kind: "asset",
+		templateKey,
+		pluginId,
+		pluginDisplayName,
+		pluginPackage: plugin.info.packageName,
+		templateId,
+		templateSource: sourceDisplay,
+		outputPattern: field.output,
+		scope: "workspace",
+		relativePath: targetCheck.relativePath,
+		absolutePath: targetCheck.absolutePath,
+		sourcePath: sourceAbsolutePath,
+		existedBefore: await targetExists(targetCheck.absolutePath),
+		content: "",
+		...(previewDataUrl !== undefined ? { previewDataUrl } : {}),
+		...(byteLength !== undefined ? { byteLength } : {}),
+		...(cleanupPaths.length > 0 ? { cleanupPaths } : {}),
+	};
+
+	const conflictKey = targetCheck.relativePath.toLowerCase();
+	const existing = seenTargets.get(conflictKey);
+	if (existing !== undefined) {
+		issues.push({
+			code: "GENERATION_PATH_CONFLICT",
+			message: `Output path "${planned.relativePath}" is targeted by both "${existing.pluginId}/${existing.templateId}" and "${planned.pluginId}/${planned.templateId}".`,
+			filePath: planned.absolutePath,
+			pluginId,
+			templateId,
+		});
+		return;
+	}
+
+	seenTargets.set(conflictKey, planned);
+	files.push(planned);
 }
 
 export async function planGeneration(
@@ -416,10 +735,19 @@ export async function planGeneration(
 		return pluginsResult;
 	}
 
-	const workspaceContext = buildWorkspaceTemplateContext(
+	let realRootDir = rootDir;
+	try {
+		realRootDir = await realpath(rootDir);
+	} catch {
+		realRootDir = rootDir;
+	}
+
+	const contextResult = buildWorkspaceTemplateContext(
 		workspaceResult.workspace,
 		modelsResult.models,
+		pluginsResult.plugins.map((entry) => entry.info),
 	);
+	const workspaceContext = contextResult.context;
 
 	const templates: PlannedTemplateSummary[] = [];
 	const files: PlannedGeneratedFile[] = [];
@@ -432,7 +760,26 @@ export async function planGeneration(
 			displayName: pluginDisplayName,
 			kind: pluginKind,
 			templates: pluginTemplates = [],
+			config: pluginConfig,
 		} = plugin.info.manifest;
+
+		for (const field of pluginConfig?.fields ?? []) {
+			if (field.type !== "image") continue;
+			await planPluginImageField({
+				plugin,
+				field,
+				configuredValue:
+					workspaceResult.workspace.config.plugins?.[pluginId]?.[field.key],
+				selectedSet,
+				rootDir,
+				realRootDir,
+				firewakeDir,
+				templates,
+				seenTargets,
+				files,
+				issues,
+			});
+		}
 
 		for (const template of pluginTemplates) {
 			const templateKey = `${pluginId}/${template.id}`;
@@ -441,6 +788,7 @@ export async function planGeneration(
 
 			templates.push({
 				key: templateKey,
+				kind: "template",
 				pluginId,
 				pluginDisplayName,
 				pluginPackage: plugin.info.packageName,
@@ -477,6 +825,35 @@ export async function planGeneration(
 		return { success: false, issues };
 	}
 
+	const writeTargets = new Set(files.map((file) => file.absolutePath));
+	for (const file of files) {
+		if (file.cleanupPaths === undefined || file.cleanupPaths.length === 0) {
+			continue;
+		}
+		const filtered = file.cleanupPaths.filter(
+			(path) => !writeTargets.has(path),
+		);
+		if (filtered.length === 0) {
+			delete file.cleanupPaths;
+		} else {
+			file.cleanupPaths = filtered;
+		}
+	}
+
+	const warnings: GenerationWarning[] = [
+		...modelsResult.warnings,
+		...contextResult.warnings.map((warning): GenerationWarning => {
+			const pluginId =
+				typeof warning.path[1] === "string" ? warning.path[1] : undefined;
+			return {
+				code: warning.code,
+				message: warning.message,
+				path: warning.path,
+				...(pluginId !== undefined ? { pluginId } : {}),
+			};
+		}),
+	];
+
 	return {
 		success: true,
 		templates,
@@ -484,6 +861,6 @@ export async function planGeneration(
 		pluginCount: pluginsResult.plugins.length,
 		templateCount: templates.length,
 		modelCount: modelsResult.models.length,
-		warnings: modelsResult.warnings,
+		warnings,
 	};
 }

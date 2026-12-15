@@ -1,5 +1,11 @@
 import type { GeneratedFileSummary } from "@firewake/core";
-import { ChevronRight, FileCode2, Folder, FolderOpen } from "lucide-react";
+import {
+	ChevronRight,
+	FileCode2,
+	Folder,
+	FolderOpen,
+	Image as ImageIcon,
+} from "lucide-react";
 import { Collapsible } from "radix-ui";
 
 export interface FileTreeDirectoryNode {
@@ -215,14 +221,25 @@ function TreeNodeItem({
 			}`}
 		>
 			<span className="flex min-w-0 items-center gap-2 pl-4">
-				<FileCode2
-					className={`size-3.5 shrink-0 ${
-						isSelected
-							? "text-brand"
-							: "text-muted-foreground group-hover:text-foreground"
-					}`}
-					aria-hidden="true"
-				/>
+				{node.file.kind === "asset" ? (
+					<ImageIcon
+						className={`size-3.5 shrink-0 ${
+							isSelected
+								? "text-brand"
+								: "text-muted-foreground group-hover:text-foreground"
+						}`}
+						aria-hidden="true"
+					/>
+				) : (
+					<FileCode2
+						className={`size-3.5 shrink-0 ${
+							isSelected
+								? "text-brand"
+								: "text-muted-foreground group-hover:text-foreground"
+						}`}
+						aria-hidden="true"
+					/>
+				)}
 				<span className="truncate font-mono">{node.name}</span>
 			</span>
 			<span className="flex shrink-0 items-center gap-1.5">

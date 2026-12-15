@@ -54,6 +54,26 @@ test("firewake generate produces files from @firewake/plugin-nextjs and plugin c
 		readFileSync(join(nextjsPluginDir, "package.json"), "utf8"),
 	);
 	await registry.publish(manifest, {
+		"assets/default-logo.svg": readFileSync(
+			join(nextjsPluginDir, "assets", "default-logo.svg"),
+			"utf8",
+		),
+		"assets/default-favicon.svg": readFileSync(
+			join(nextjsPluginDir, "assets", "default-favicon.svg"),
+			"utf8",
+		),
+		"templates/globals.css.hbs": readFileSync(
+			join(nextjsPluginDir, "templates", "globals.css.hbs"),
+			"utf8",
+		),
+		"templates/layout.tsx.hbs": readFileSync(
+			join(nextjsPluginDir, "templates", "layout.tsx.hbs"),
+			"utf8",
+		),
+		"templates/page.tsx.hbs": readFileSync(
+			join(nextjsPluginDir, "templates", "page.tsx.hbs"),
+			"utf8",
+		),
 		"templates/entity.ts.hbs": readFileSync(
 			join(nextjsPluginDir, "templates", "entity.ts.hbs"),
 			"utf8",
@@ -68,7 +88,7 @@ test("firewake generate produces files from @firewake/plugin-nextjs and plugin c
 	assert.equal(checkRes.status, 0, checkRes.stderr);
 	assert.match(
 		checkRes.stdout,
-		/Verified templates: entity-types, entity-index/,
+		/Verified templates: globals-css, root-layout, home-page, entity-types, entity-index/,
 	);
 
 	const regEnv = { FIREWAKE_NPM_REGISTRY: registry.url };
@@ -85,28 +105,27 @@ test("firewake generate produces files from @firewake/plugin-nextjs and plugin c
 
 	const firstGen = await runCli(["generate"], projectDir);
 	assert.equal(firstGen.status, 0, firstGen.stderr);
+	assert.match(firstGen.stdout, /created public\/brand\/logo\.svg/);
+	assert.match(firstGen.stdout, /created src\/app\/icon\.svg/);
+	assert.match(firstGen.stdout, /created src\/app\/globals\.css/);
+	assert.match(firstGen.stdout, /created src\/app\/layout\.tsx/);
+	assert.match(firstGen.stdout, /created src\/app\/page\.tsx/);
+	assert.match(firstGen.stdout, /created src\/models\/order-item\.ts/);
+	assert.match(firstGen.stdout, /created src\/models\/index\.ts/);
+	assert.match(firstGen.stdout, /Generated 7 files from 1 plugin\./);
+	assert.equal(existsSync(join(projectDir, "src/app/layout.tsx")), true);
 	assert.match(
-		firstGen.stdout,
-		/created src\/generated\/models\/order-item\.ts/,
+		readFileSync(join(projectDir, "src/app/layout.tsx"), "utf8"),
+		/const APP_TITLE = "shop";/,
 	);
-	assert.match(firstGen.stdout, /created src\/generated\/models\/index\.ts/);
-	assert.match(firstGen.stdout, /Generated 2 files from 1 plugin\./);
-	assert.equal(
-		existsSync(join(projectDir, "src/generated/models/order-item.ts")),
-		true,
-	);
+	assert.equal(existsSync(join(projectDir, "src/models/order-item.ts")), true);
 	assert.match(
-		readFileSync(
-			join(projectDir, "src/generated/models/order-item.ts"),
-			"utf8",
-		),
+		readFileSync(join(projectDir, "src/models/order-item.ts"), "utf8"),
 		/export interface OrderItem \{/,
 	);
 
 	const secondGen = await runCli(["generate"], projectDir);
 	assert.equal(secondGen.status, 0, secondGen.stderr);
-	assert.match(
-		secondGen.stdout,
-		/updated src\/generated\/models\/order-item\.ts/,
-	);
+	assert.match(secondGen.stdout, /updated src\/app\/layout\.tsx/);
+	assert.match(secondGen.stdout, /updated src\/models\/order-item\.ts/);
 });
