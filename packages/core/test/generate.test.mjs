@@ -901,6 +901,12 @@ test("brand assets use plugin defaults, overwrite on re-generate, and inject col
 		revision: clearSnap.success ? clearSnap.revision : "",
 	});
 	assert.equal(clearedLogo.success, true, JSON.stringify(clearedLogo, null, 2));
-	assert.equal(existsSync(join(root, "firewake/assets/nextjs/logo.svg")), false);
-	assert.equal(existsSync(join(root, "firewake/assets/nextjs/other.svg")), true);
+	assert.equal(
+		existsSync(join(root, "firewake/assets/nextjs/logo.svg")),
+		false,
+	);
+	assert.equal(
+		existsSync(join(root, "firewake/assets/nextjs/other.svg")),
+		true,
+	);
 });

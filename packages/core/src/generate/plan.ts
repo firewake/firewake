@@ -58,9 +58,7 @@ export interface GenerationIssue {
 	templateId?: string;
 }
 
-export type GenerationWarningCode =
-	| ModelIssueCode
-	| "INVALID_PLUGIN_CONFIG";
+export type GenerationWarningCode = ModelIssueCode | "INVALID_PLUGIN_CONFIG";
 
 export interface GenerationWarning {
 	code: GenerationWarningCode;

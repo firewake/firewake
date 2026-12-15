@@ -251,19 +251,19 @@ Both `project-type` and `integration` plugins can declare workspace-level config
 }
 ```
 
-| Field              | Required | Description                                                                                                       |
-| ------------------ | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `key`              | Yes      | Unique field key within the plugin (`^[a-z][a-zA-Z0-9_-]*$`).                                                     |
-| `type`             | Yes      | `"string"` (single-line), `"text"` (multi-line), `"color"` (hex `#RRGGBB`/`#RRGGBBAA` picker), or `"image"` (asset). |
-| `label`            | Yes      | Human-readable label displayed in Studio forms and validation messages.                                           |
-| `description`      | No       | Optional helper text shown beneath the label in Studio.                                                           |
-| `placeholder`      | No       | Optional placeholder shown inside the Studio input.                                                               |
-| `required`         | No       | When `true`, a non-empty value must resolve (default `false`). A declared `default` satisfies this when the key is unset or cleared. |
-| `default`          | No       | Optional non-empty fallback for `string`, `text`, or `color` fields when unset or whitespace-only.                |
-| `accept`           | No       | (`image` only) Allowed lowercase extensions (e.g. `[".svg", ".png", ".webp"]`).                                   |
+| Field              | Required | Description                                                                                                                                    |
+| ------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`              | Yes      | Unique field key within the plugin (`^[a-z][a-zA-Z0-9_-]*$`).                                                                                  |
+| `type`             | Yes      | `"string"` (single-line), `"text"` (multi-line), `"color"` (hex `#RRGGBB`/`#RRGGBBAA` picker), or `"image"` (asset).                           |
+| `label`            | Yes      | Human-readable label displayed in Studio forms and validation messages.                                                                        |
+| `description`      | No       | Optional helper text shown beneath the label in Studio.                                                                                        |
+| `placeholder`      | No       | Optional placeholder shown inside the Studio input.                                                                                            |
+| `required`         | No       | When `true`, a non-empty value must resolve (default `false`). A declared `default` satisfies this when the key is unset or cleared.           |
+| `default`          | No       | Optional non-empty fallback for `string`, `text`, or `color` fields when unset or whitespace-only.                                             |
+| `accept`           | No       | (`image` only) Allowed lowercase extensions (e.g. `[".svg", ".png", ".webp"]`).                                                                |
 | `output`           | Yes*     | (`image` only, required) Workspace-relative target path outside `firewake/` (supports `{{extension}}`), e.g. `public/brand/logo{{extension}}`. |
-| `defaultAsset`     | No       | (`image` only) Relative path inside the plugin package copied to `output` when no custom image is configured.     |
-| `studio.placement` | No       | Where Studio renders the field. Currently supports `"project"` (the **Project** route).                           |
+| `defaultAsset`     | No       | (`image` only) Relative path inside the plugin package copied to `output` when no custom image is configured.                                  |
+| `studio.placement` | No       | Where Studio renders the field. Currently supports `"project"` (the **Project** route).                                                        |
 
 For `"image"` fields, Firewake keeps custom uploaded source files under `firewake/assets/<plugin-id>/<field-key><ext>` and stores that workspace-relative path in `firewake/firewake.yaml`. Each `firewake generate` run copies and overwrites the target `output` path from the configured asset (or the plugin's `defaultAsset` when unset). Sibling files matching the same `output` stem with a different accepted extension are removed after a successful generate (and for App Router `src/app/icon.*` outputs, leftover scaffold `src/app/favicon.ico` is removed too). Both `firewake/assets/` and generated app outputs are committed normally so cloned repositories build without missing artifacts. When `output` begins with `public/`, templates receive the derived public URL (e.g. `/brand/logo.svg`) at `workspace.plugins.<plugin-id>.<key>`; non-`public/` outputs (such as `src/app/icon.svg`) resolve to `null` in template context because they are not served as static URLs.
 

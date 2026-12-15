@@ -125,9 +125,7 @@ export function resolvePluginConfigValues(
 				continue;
 			}
 			result[field.key] =
-				field.default !== undefined
-					? normalizeColorValue(field.default)
-					: null;
+				field.default !== undefined ? normalizeColorValue(field.default) : null;
 			continue;
 		}
 

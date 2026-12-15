@@ -334,7 +334,9 @@ function GenerateWorkspaceView({
 						<ul className="space-y-1">
 							{plan.warnings.map((warning) => (
 								<li key={`${warning.code}:${warning.message}`}>
-									<span className="font-mono font-semibold">{warning.code}</span>
+									<span className="font-mono font-semibold">
+										{warning.code}
+									</span>
 									<span className="wrap-anywhere"> — {warning.message}</span>
 								</li>
 							))}

@@ -50,9 +50,7 @@ export default class Generate extends Command {
 			const status = file.existedBefore ? "updated" : "created";
 			this.log(`  ${status.padEnd(7)} ${file.relativePath}`);
 			for (const stalePath of file.cleanupPaths ?? []) {
-				this.log(
-					`  removed ${relative(cwd, stalePath).replaceAll("\\", "/")}`,
-				);
+				this.log(`  removed ${relative(cwd, stalePath).replaceAll("\\", "/")}`);
 			}
 		}
 
