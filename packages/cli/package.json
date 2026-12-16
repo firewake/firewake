@@ -1,7 +1,7 @@
 {
 	"name": "@firewake/cli",
 	"description": "A modular CLI for declarative project configuration, code generation, and development workflows.",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"type": "module",
 	"author": "firewake",
 	"license": "MIT",
