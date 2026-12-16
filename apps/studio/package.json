@@ -1,8 +1,21 @@
 {
 	"name": "@firewake/studio",
-	"version": "0.1.0",
-	"private": true,
+	"version": "0.0.0",
 	"type": "module",
+	"description": "Local browser interface for Firewake workspaces.",
+	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/firewake/firewake.git",
+		"directory": "apps/studio"
+	},
+	"bugs": {
+		"url": "https://github.com/firewake/firewake/issues"
+	},
+	"homepage": "https://github.com/firewake/firewake#readme",
 	"exports": {
 		".": {
 			"types": "./runtime/listen.d.mts",
@@ -12,7 +25,9 @@
 	"files": [
 		".output/public",
 		".output/server",
-		"runtime"
+		"runtime",
+		"README.md",
+		"LICENSE"
 	],
 	"engines": {
 		"node": ">=24.11.0 <25"
@@ -20,6 +35,7 @@
 	"scripts": {
 		"dev": "vite dev --host 127.0.0.1 --port 3000",
 		"build": "vite build",
+		"prepack": "pnpm run build",
 		"typecheck": "tsc --noEmit",
 		"test": "node --test test/*.test.mjs"
 	},

@@ -1,6 +1,6 @@
 {
 	"name": "@firewake/plugin-nextjs",
-	"version": "0.2.1",
+	"version": "0.2.0",
 	"description": "Next.js App Router project-type plugin for Firewake.",
 	"license": "MIT",
 	"publishConfig": {
@@ -25,7 +25,7 @@
 		"check": "firewake plugin check"
 	},
 	"devDependencies": {
-		"firewake": "workspace:*"
+		"@firewake/cli": "workspace:*"
 	},
 	"firewake": {
 		"pluginVersion": 1,

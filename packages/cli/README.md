@@ -4,25 +4,17 @@ CLI for working with firewake workspaces and authoring Firewake plugins.
 
 ## Install
 
-From the monorepo root:
+Requires Node.js 24 (`>=24.11.0 <25`).
 
 ```sh
-pnpm install
-```
-```sh
-pnpm build
+npm install -g @firewake/cli
 ```
 
-Run the built production CLI from this package:
-
 ```sh
-node bin/run.js --help
-```
-```sh
-node bin/run.js new my-app
+npx @firewake/cli --help
 ```
 
-On Windows, use `bin\run.cmd --help`. For local source development, use `node bin/dev.js --help`.
+The package name is `@firewake/cli`; the installed binary is still `firewake`.
 
 ## Commands
 
@@ -55,6 +47,16 @@ firewake validate
 Exits with an error and prints issues if validation fails; prints a short success message including the entity model count when the workspace is valid.
 
 The command validates only `./firewake/firewake.yaml` and `./firewake/models/*.yaml`; it does not search parent directories. Expected errors use stable issue codes such as `FILE_NOT_FOUND`, `INVALID_SCHEMA`, `NAME_MISMATCH`, and `PLUGIN_NOT_DECLARED`. Unexpected runtime failures use `UNEXPECTED_ERROR`.
+
+### `firewake generate`
+
+Renders Handlebars templates declared by installed plugins (and copies configured assets such as logos) into the workspace. Entity-scoped templates require at least one model under `firewake/models/`.
+
+```sh
+firewake generate
+```
+
+Run this after changing plugin config in `firewake/firewake.yaml` or entity models, or after installing a plugin that ships templates.
 
 ### `firewake model create <name>`
 
@@ -123,5 +125,23 @@ does not search parent directories.
 From the monorepo root:
 
 ```sh
-pnpm exec turbo run build typecheck test --filter=firewake
+pnpm install
+```
+```sh
+pnpm build
+```
+
+Run the built production CLI from this package:
+
+```sh
+node bin/run.js --help
+```
+```sh
+node bin/run.js new my-app
+```
+
+On Windows, use `bin\run.cmd --help`. For local source development, use `node bin/dev.js --help`.
+
+```sh
+pnpm exec turbo run build typecheck test --filter=@firewake/cli
 ```

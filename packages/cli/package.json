@@ -1,11 +1,13 @@
 {
-	"name": "firewake",
+	"name": "@firewake/cli",
 	"description": "A modular CLI for declarative project configuration, code generation, and development workflows.",
-	"version": "0.1.0",
-	"private": true,
+	"version": "0.0.0",
 	"type": "module",
 	"author": "firewake",
 	"license": "MIT",
+	"publishConfig": {
+		"access": "public"
+	},
 	"repository": {
 		"type": "git",
 		"url": "https://github.com/firewake/firewake.git",
@@ -20,7 +22,9 @@
 	},
 	"files": [
 		"./bin",
-		"./dist"
+		"./dist",
+		"README.md",
+		"LICENSE"
 	],
 	"engines": {
 		"node": ">=24.11.0 <25"
@@ -61,6 +65,7 @@
 	},
 	"scripts": {
 		"build": "shx rm -rf dist && tsc -p tsconfig.build.json",
+		"prepack": "pnpm run build",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
 		"test": "node --test --test-concurrency=1 test/*.test.mjs"
 	}

@@ -24,6 +24,9 @@ add, or update action on the **Plugins** page (with lifecycle scripts disabled).
 
 ## Run Studio
 
+Studio ships with the `firewake` CLI. You do not install `@firewake/studio`
+separately for normal use.
+
 With the Firewake CLI available:
 
 ```sh

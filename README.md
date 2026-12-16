@@ -10,13 +10,30 @@ The project is early. Expect breaking changes while `schemaVersion: 1` is establ
 | --------------------------------------------- | ------------------------------------------------------------------ |
 | [`@firewake/sdk`](./packages/sdk)             | Plugin contract, command template rendering, and authoring helpers |
 | [`@firewake/core`](./packages/core)           | Library for workspace configuration and plugin operations          |
-| [`firewake`](./packages/cli)                  | Command-line interface                                             |
+| [`@firewake/cli`](./packages/cli)             | Command-line interface (`firewake` binary)                         |
 | [`@firewake/studio`](./apps/studio)           | Local browser interface                                            |
 | [`@firewake/plugin-nextjs`](./plugins/nextjs) | Official Next.js project-type plugin                               |
 
+## Install
+
+You need Node.js 24 (`>=24.11.0 <25`).
+
+Install the CLI globally:
+
+```sh
+npm install -g @firewake/cli
+```
+
+Or run it without a global install:
+
+```sh
+npx @firewake/cli --help
+```
+
+After install, the `firewake` command is on your `PATH`.
+
 ## Getting started
 
-You need Node.js 24 (`>=24.11.0 <25`) and the `firewake` CLI on your PATH.
 Create a workspace (optionally with a project-type plugin) and open it in Studio:
 
 ```sh
@@ -36,6 +53,12 @@ Studio opens at `http://127.0.0.1:54321`, where you can check validation, edit
 the workspace name, and manage workspace plugins. Studio is included with the CLI;
 there is nothing else to build or install in your project. See the
 [Studio README](./apps/studio/README.md) for options and the roadmap.
+
+After configuring plugins and entity models, generate project files with:
+
+```sh
+firewake generate
+```
 
 ## Developing plugins
 
@@ -97,7 +120,7 @@ Collaborators restore them with `firewake install`.
 
 ## Contributing
 
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for supported tooling, local checks, and pull request expectations.
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for supported tooling, local checks, releases, and pull request expectations.
 
 ## Website
 

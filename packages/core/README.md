@@ -45,7 +45,18 @@ Core attribute types are `string`, `number`, `boolean`, `date`, `enum` (requires
 
 ## Install
 
-The CLI and Studio use this package via `workspace:*`. It is not published to npm.
+Requires Node.js 24 (`>=24.11.0 <25`). The CLI and Studio depend on this package;
+install it directly when you embed Firewake workspace logic in your own tooling.
+
+```sh
+npm install @firewake/core
+```
+
+```ts
+import { loadWorkspace } from "@firewake/core";
+
+const result = await loadWorkspace(process.cwd());
+```
 
 ## Development
 

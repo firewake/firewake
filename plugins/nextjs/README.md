@@ -2,6 +2,8 @@
 
 Official Next.js App Router project-type plugin for Firewake.
 
+Requires the [`@firewake/cli`](https://www.npmjs.com/package/@firewake/cli) package (`npm install -g @firewake/cli`). The installed binary is `firewake`. The `nextjs` shorthand resolves to this plugin on npm.
+
 ## Usage
 
 Create a new Firewake workspace with Next.js:
