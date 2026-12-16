@@ -7,5 +7,6 @@
 	"access": "public",
 	"baseBranch": "main",
 	"updateInternalDependencies": "patch",
-	"ignore": ["@firewake/workspace"]
+	"ignore": ["@firewake/workspace"],
+	"format": false
 }
