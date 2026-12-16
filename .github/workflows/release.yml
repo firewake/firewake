@@ -35,8 +35,9 @@ jobs:
           node-version: 24.11.0
           cache: pnpm
           registry-url: https://registry.npmjs.org
-      # Trusted Publishing needs npm CLI >= 11.5.1 (OIDC exchange).
-      - run: npm install -g npm@latest
+      # Trusted Publishing needs npm CLI >= 11.5.1 (OIDC). Pin 11.x so
+      # @latest cannot pull npm 12, which requires Node >= 24.15.0.
+      - run: npm install -g npm@11.6.2
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - name: Create release pull request or publish to npm
