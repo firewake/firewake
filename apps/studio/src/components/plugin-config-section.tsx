@@ -1,11 +1,13 @@
+import type {
+	PluginConfigField,
+	PluginImagePreview,
+	WorkspacePluginConfigValues,
+} from "@firewake/core";
 import {
 	DEFAULT_IMAGE_ACCEPT,
-	HEX_COLOR_PATTERN,
+	isValidHexColor,
 	MAX_PLUGIN_IMAGE_BYTES,
-	type PluginConfigField,
-	type PluginImagePreview,
-	type WorkspacePluginConfigValues,
-} from "@firewake/core";
+} from "@firewake/core/browser";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -266,7 +268,7 @@ export function PluginConfigSection({
 	const invalidColor = editableFields.some((field) => {
 		if (field.type !== "color") return false;
 		const trimmed = (currentValues[field.key] ?? "").trim();
-		return trimmed.length > 0 && !HEX_COLOR_PATTERN.test(trimmed);
+		return trimmed.length > 0 && !isValidHexColor(trimmed);
 	});
 
 	function updateField(key: string, value: string) {
@@ -530,7 +532,7 @@ export function PluginConfigSection({
 											)}
 										</div>
 										{value.trim().length > 0 &&
-											!HEX_COLOR_PATTERN.test(value.trim()) && (
+											!isValidHexColor(value.trim()) && (
 												<p className="text-xs text-destructive">
 													Use a valid hex color such as{" "}
 													{field.default ?? "#RRGGBB"}.

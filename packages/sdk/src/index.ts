@@ -5,15 +5,17 @@ export {
 	type PluginCheckIssueCode,
 } from "./check";
 export {
+	DEFAULT_IMAGE_ACCEPT,
+	HEX_COLOR_PATTERN,
+	IMAGE_EXTENSION_PATTERN,
+	isValidHexColor,
+} from "./constants";
+export {
 	COMMAND_CONTEXT_KEYS,
 	type CommandRenderContext,
 	commandArgvSchema,
 	commandListSchema,
-	DEFAULT_IMAGE_ACCEPT,
 	firewakePluginBlockSchema,
-	HEX_COLOR_PATTERN,
-	IMAGE_EXTENSION_PATTERN,
-	isValidHexColor,
 	isValidNpmPackageName,
 	newCommandsSchema,
 	type PackageManager,

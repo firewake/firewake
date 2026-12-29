@@ -9,11 +9,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-
+import { isValidHexColor as isValidHexColorFromConstants } from "../dist/constants.mjs";
 import {
 	checkPlugin,
 	createPluginScaffold,
 	formatCommandForDisplay,
+	isValidHexColor,
 	PLUGIN_VERSION,
 	parsePluginPackageJson,
 	renderPluginCommands,
@@ -266,4 +267,12 @@ test("checkPlugin catches unknown placeholders and missing project-type commands
 	assert.ok(
 		result.issues.some((issue) => issue.code === "TEMPLATE_RENDER_ERROR"),
 	);
+});
+
+test("isValidHexColor accepts #RRGGBB and #RRGGBBAA values", () => {
+	assert.equal(isValidHexColor, isValidHexColorFromConstants);
+	assert.equal(isValidHexColor("#e25822"), true);
+	assert.equal(isValidHexColor("#ffffffaa"), true);
+	assert.equal(isValidHexColor("e25822"), false);
+	assert.equal(isValidHexColor("#fff"), false);
 });

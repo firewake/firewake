@@ -13,6 +13,7 @@ Use it when you need to resolve a project's `firewake/firewake.yaml`, validate c
 - Read a workspace with `readWorkspaceSnapshot` and apply validated patches with `updateWorkspace` (and `updateWorkspaceName` as a convenience wrapper)
 - Manage entity models under `firewake/models/*.yaml` (`loadModels`, `readModelsSnapshot`, `readModelSnapshot`, `createModel`, `updateModel`, `deleteModel`) with strict Zod validation, comment-preserving patches, `composeModelSchema(extensions)` for future plugin attribute extensions, and `modelSchemaToJsonSchema()` via Zod 4
 - Manage workspace plugins in `firewake/package.json` (`listPlugins`, `addPlugin`, `removePlugin`, `updatePlugin`, `installPlugins`) with lockfile protection (`TOOLING_BUSY`) and `--ignore-scripts`
+- Browser UI constants (`HEX_COLOR_PATTERN`, `DEFAULT_IMAGE_ACCEPT`, `isValidHexColor`, `MAX_PLUGIN_IMAGE_BYTES`) from `@firewake/core/browser`
 
 ## Workspace contract
 

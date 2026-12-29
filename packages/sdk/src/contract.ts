@@ -3,6 +3,11 @@ import { extname, join, resolve } from "node:path";
 import validateNpmPackageName from "validate-npm-package-name";
 import { z } from "zod";
 
+import {
+	DEFAULT_IMAGE_ACCEPT,
+	IMAGE_EXTENSION_PATTERN,
+	isValidHexColor,
+} from "./constants";
 import { TEMPLATE_SCOPES, type TemplateScope } from "./template-context";
 
 export const PLUGIN_VERSION = 1 as const;
@@ -27,23 +32,6 @@ export const PLUGIN_CONFIG_FIELD_TYPES = [
 	"color",
 ] as const;
 export type PluginConfigFieldType = (typeof PLUGIN_CONFIG_FIELD_TYPES)[number];
-
-export const HEX_COLOR_PATTERN = /^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-
-export const IMAGE_EXTENSION_PATTERN = /^\.[a-z0-9]{1,10}$/;
-
-export const DEFAULT_IMAGE_ACCEPT = [
-	".png",
-	".svg",
-	".webp",
-	".jpg",
-	".jpeg",
-	".ico",
-] as const;
-
-export function isValidHexColor(value: string): boolean {
-	return HEX_COLOR_PATTERN.test(value);
-}
 
 export const PLUGIN_CONFIG_STUDIO_PLACEMENTS = ["project"] as const;
 export type PluginConfigStudioPlacement =

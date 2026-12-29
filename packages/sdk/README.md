@@ -31,6 +31,7 @@ if (!result.success) {
 ## Exports
 
 - **Contract:** `PLUGIN_VERSION`, `PLUGIN_KINDS`, `SUPPORTED_PACKAGE_MANAGERS`, `COMMAND_CONTEXT_KEYS`, `firewakePluginBlockSchema`, `pluginPackageJsonSchema`, `parsePluginPackageJson`, `readPluginPackage`
+- **Constants:** `HEX_COLOR_PATTERN`, `DEFAULT_IMAGE_ACCEPT`, `isValidHexColor` from `@firewake/sdk` or the Node-free entry `@firewake/sdk/constants`
 - **Command rendering:** `resolveNewCommands`, `renderPluginCommands`, `formatCommandForDisplay`
 - **Authoring utilities:** `checkPlugin`, `createPluginScaffold`
 
