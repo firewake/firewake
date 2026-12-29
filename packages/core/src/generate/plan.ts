@@ -16,15 +16,13 @@ import {
 import isPathInside from "is-path-inside";
 
 import { loadModels, type ModelIssueCode } from "../models/load-models";
+import { MAX_PLUGIN_IMAGE_BYTES } from "../plugin-limits";
 import { scanInstalledPlugins } from "../plugins/scan-plugins";
 import {
 	loadWorkspace,
 	type WorkspaceIssue,
 } from "../workspace/load-workspace";
-import {
-	bytesToImageDataUrl,
-	MAX_PLUGIN_IMAGE_BYTES,
-} from "../workspace/plugin-assets";
+import { bytesToImageDataUrl } from "../workspace/plugin-assets";
 import {
 	allowedImageExtensions,
 	isAllowedImageExtension,

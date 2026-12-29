@@ -13,6 +13,7 @@ import {
 } from "@firewake/sdk";
 import isPathInside from "is-path-inside";
 
+import { MAX_PLUGIN_IMAGE_BYTES } from "../plugin-limits";
 import {
 	findInstalledPluginById,
 	scanInstalledPlugins,
@@ -32,8 +33,6 @@ import {
 	WORKSPACE_DIRECTORY_NAME,
 	workspacePluginAssetsDirectory,
 } from "./workspace-paths";
-
-export const MAX_PLUGIN_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export function imageMimeTypeForExtension(extension: string): string {
 	switch (extension.toLowerCase()) {

@@ -85,8 +85,8 @@ bundled with Studio and do not require a CDN.
   passes the project root to Studio; it does not implement a separate save path.
 - **Studio** owns the UI, routes, and typed TanStack Start server functions.
   The server validates incoming requests, enforces same-origin writes, and calls
-  Core; the browser does not import Core runtime code or access the filesystem
-  directly.
+  Core; the browser imports types from `@firewake/core` and UI constants from
+  `@firewake/core/browser`, and does not access the filesystem directly.
 
 ## Roadmap (incremental, not implemented yet)
 

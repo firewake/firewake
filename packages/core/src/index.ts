@@ -123,6 +123,7 @@ export {
 	type RelationGraphValidationResult,
 	validateModelRelations,
 } from "./models/validate-relations";
+export { MAX_PLUGIN_IMAGE_BYTES } from "./plugin-limits";
 export {
 	type AddPluginOptions,
 	type AddPluginResult,
@@ -183,7 +184,6 @@ export {
 	type ClearWorkspacePluginImageAssetResult,
 	clearWorkspacePluginImageAsset,
 	imageMimeTypeForExtension,
-	MAX_PLUGIN_IMAGE_BYTES,
 	type PluginImagePreview,
 	readWorkspacePluginImagePreviews,
 	type SaveWorkspacePluginImageAssetOptions,
