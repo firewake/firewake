@@ -154,6 +154,32 @@ export function suggestionsForIssue(
 			return [
 				"Ensure no two plugin templates produce the same target file path.",
 			];
+		case "INVALID_CUSTOM_IDENTIFIER":
+			return [
+				'Configure distinct single-line start and end marker patterns containing "{{Identifier}}" exactly once (quote values starting with `#` in YAML).',
+			];
+		case "PROTECTED_REGION_DUPLICATE":
+			return ["Give each protected region within a file a unique identifier."];
+		case "PROTECTED_REGION_NESTED":
+			return [
+				"Close the current protected region before starting another one.",
+			];
+		case "PROTECTED_REGION_MALFORMED":
+			return [
+				"Ensure every protected region start marker has a matching end marker with the same identifier on its own line.",
+			];
+		case "PROTECTED_REGION_REMOVED":
+			return [
+				"Move any manual code from the removed protected region into an active region or remove the obsolete markers before regenerating.",
+			];
+		case "PROTECTED_REGION_READ_FAILED":
+			return [
+				"Check that the target file is readable UTF-8 text and try regenerating again.",
+			];
+		case "TARGET_FILE_CHANGED":
+			return [
+				"Re-run `firewake generate` so Firewake re-reads the updated file and preserves your latest manual edits.",
+			];
 		default:
 			return undefined;
 	}

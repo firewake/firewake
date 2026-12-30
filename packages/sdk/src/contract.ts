@@ -8,6 +8,15 @@ import {
 	IMAGE_EXTENSION_PATTERN,
 	isValidHexColor,
 } from "./constants";
+import {
+	type CustomIdentifierConfig,
+	cloneCustomIdentifierConfig,
+	collectCustomIdentifierTypes,
+	customIdentifierConfigSchema,
+	resolveCustomIdentifiers,
+	templateTypeSchema,
+	validateCustomIdentifierPair,
+} from "./custom-identifiers";
 import { TEMPLATE_SCOPES, type TemplateScope } from "./template-context";
 
 export const PLUGIN_VERSION = 1 as const;
@@ -43,6 +52,8 @@ const RESERVED_CONFIG_FIELD_KEYS = new Set([
 	"__proto__",
 	"constructor",
 	"prototype",
+	"customIdentifierStart",
+	"customIdentifierEnd",
 ]);
 
 export const COMMAND_CONTEXT_KEYS = [
@@ -98,6 +109,7 @@ export const pluginTemplateEntrySchema = z.looseObject({
 	id: pluginIdSchema,
 	source: z.string().trim().min(1, "Template source must not be empty."),
 	scope: templateScopeSchema,
+	type: templateTypeSchema.optional(),
 	output: z.string().trim().min(1, "Template output path must not be empty."),
 	description: z
 		.string()
@@ -126,6 +138,7 @@ export interface PluginTemplateEntry {
 	id: string;
 	source: string;
 	scope: TemplateScope;
+	type?: string;
 	output: string;
 	description?: string;
 }
@@ -351,20 +364,55 @@ export interface PluginConfigContract {
 	fields: PluginConfigField[];
 }
 
-export const firewakePluginBlockSchema = z.looseObject({
-	pluginVersion: z.literal(PLUGIN_VERSION),
-	id: pluginIdSchema,
-	kind: pluginKindSchema,
-	displayName: z.string().trim().min(1, "displayName must not be empty."),
-	description: z
-		.string()
-		.trim()
-		.min(1, "description must not be empty.")
-		.optional(),
-	commands: pluginCommandsSchema.optional(),
-	templates: pluginTemplatesSchema.optional(),
-	config: pluginConfigSchema.optional(),
-});
+export const firewakePluginBlockSchema = z
+	.looseObject({
+		pluginVersion: z.literal(PLUGIN_VERSION),
+		id: pluginIdSchema,
+		kind: pluginKindSchema,
+		displayName: z.string().trim().min(1, "displayName must not be empty."),
+		description: z
+			.string()
+			.trim()
+			.min(1, "description must not be empty.")
+			.optional(),
+		commands: pluginCommandsSchema.optional(),
+		templates: pluginTemplatesSchema.optional(),
+		config: pluginConfigSchema.optional(),
+		customIdentifierStart: customIdentifierConfigSchema.optional(),
+		customIdentifierEnd: customIdentifierConfigSchema.optional(),
+	})
+	.superRefine((block, ctx) => {
+		const typesToCheck: Array<string | undefined> = [
+			undefined,
+			...collectCustomIdentifierTypes(
+				(block.templates ?? []).map((entry) => entry.type),
+				block.customIdentifierStart,
+				block.customIdentifierEnd,
+			),
+		];
+
+		for (const templateType of typesToCheck) {
+			const resolved = resolveCustomIdentifiers({
+				templateType,
+				pluginStart: block.customIdentifierStart,
+				pluginEnd: block.customIdentifierEnd,
+			});
+			const check = validateCustomIdentifierPair(resolved.start, resolved.end);
+			if (!check.valid) {
+				ctx.addIssue({
+					code: "custom",
+					path:
+						templateType !== undefined
+							? ["customIdentifierStart", templateType]
+							: ["customIdentifierStart"],
+					message:
+						templateType !== undefined
+							? `Template type "${templateType}": ${check.message}`
+							: check.message,
+				});
+			}
+		}
+	});
 
 export function isValidNpmPackageName(name: string): boolean {
 	if (name.length === 0 || name !== name.trim()) return false;
@@ -409,6 +457,8 @@ export interface PluginManifest {
 	commands?: PluginCommands;
 	templates?: PluginTemplateEntry[];
 	config?: PluginConfigContract;
+	customIdentifierStart?: CustomIdentifierConfig;
+	customIdentifierEnd?: CustomIdentifierConfig;
 }
 
 export interface PluginPackageInfo {
@@ -495,11 +545,26 @@ export function parsePluginPackageJson(raw: unknown): ParsePluginPackageResult {
 								id: entry.id,
 								source: entry.source,
 								scope: entry.scope,
+								...(entry.type !== undefined ? { type: entry.type } : {}),
 								output: entry.output,
 								...(entry.description !== undefined
 									? { description: entry.description }
 									: {}),
 							})),
+						}
+					: {}),
+				...(firewake.customIdentifierStart !== undefined
+					? {
+							customIdentifierStart: cloneCustomIdentifierConfig(
+								firewake.customIdentifierStart,
+							),
+						}
+					: {}),
+				...(firewake.customIdentifierEnd !== undefined
+					? {
+							customIdentifierEnd: cloneCustomIdentifierConfig(
+								firewake.customIdentifierEnd,
+							),
 						}
 					: {}),
 				...(firewake.config !== undefined

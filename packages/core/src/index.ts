@@ -1,11 +1,17 @@
 export type {
+	CustomIdentifierConfig,
+	CustomIdentifierSource,
 	PluginConfigContract,
 	PluginConfigField,
+	ResolvedCustomIdentifiers,
 } from "@firewake/sdk";
 export {
+	DEFAULT_CUSTOM_IDENTIFIER_END,
+	DEFAULT_CUSTOM_IDENTIFIER_START,
 	DEFAULT_IMAGE_ACCEPT,
 	HEX_COLOR_PATTERN,
 	isValidHexColor,
+	resolveCustomIdentifiers,
 } from "@firewake/sdk";
 export {
 	detectPackageManager,
@@ -24,10 +30,12 @@ export {
 	buildWorkspaceTemplateContext,
 } from "./generate/context";
 export {
+	applyGenerationPlan,
 	type GeneratedFileSummary,
 	type GenerateWorkspaceOptions,
 	type GenerateWorkspaceResult,
 	generateWorkspace,
+	type SuccessfulGenerationPlan,
 } from "./generate/generate";
 export {
 	type GenerationIssue,
@@ -40,6 +48,16 @@ export {
 	type PlannedTemplateSummary,
 	planGeneration,
 } from "./generate/plan";
+export {
+	type MergeProtectedRegionsResult,
+	mergeProtectedRegions,
+	type ParsedProtectedRegion,
+	type ParseProtectedRegionsResult,
+	type PlannedProtectedRegion,
+	type ProtectedRegionIssue,
+	type ProtectedRegionIssueCode,
+	parseProtectedRegions,
+} from "./generate/protected-regions";
 export {
 	type CreateModelIssue,
 	type CreateModelIssueCode,

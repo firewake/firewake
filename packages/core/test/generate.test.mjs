@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import {
 	addPlugin,
+	applyGenerationPlan,
 	clearWorkspacePluginImageAsset,
 	createModel,
 	createWorkspace,
@@ -909,4 +910,842 @@ test("brand assets use plugin defaults, overwrite on re-generate, and inject col
 		existsSync(join(root, "firewake/assets/nextjs/other.svg")),
 		true,
 	);
+});
+
+test("regeneration preserves manual code inside Client Component StateManagement region across first adoption, model/template changes, reordered/new regions, empty bodies, and CRLF", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	const clientComponentV1 = [
+		'"use client";',
+		'import { useState } from "react";',
+		"",
+		"export function ModelsPanel() {",
+		'\t{{#customRegion "StateManagement"}}',
+		'\tconst [query, setQuery] = useState("");',
+		"\t{{/customRegion}}",
+		"",
+		"\tconst models = [{{#each entities}}{{json name}}{{#unless @last}}, {{/unless}}{{/each}}];",
+		'\t{{#customRegion "Computed"}}',
+		"\t{{/customRegion}}",
+		"\treturn <div>{models.join(', ')} ({query})</div>;",
+		"}",
+		"",
+	].join("\n");
+
+	await registry.publish(
+		{
+			name: "firewake-plugin-ui",
+			version: "1.0.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "ui",
+				kind: "integration",
+				displayName: "UI",
+				customIdentifierStart: {
+					tsx: "// Custom {{Identifier}} START",
+					html: "<!-- Custom {{Identifier}} START -->",
+				},
+				customIdentifierEnd: {
+					tsx: "// Custom {{Identifier}} END",
+					html: "<!-- Custom {{Identifier}} END -->",
+				},
+				templates: [
+					{
+						id: "models-panel",
+						scope: "workspace",
+						type: "tsx",
+						source: "templates/models-panel.tsx.hbs",
+						output: "src/components/models-panel.tsx",
+					},
+					{
+						id: "banner-html",
+						scope: "workspace",
+						type: "html",
+						source: "templates/banner.html.hbs",
+						output: "public/banner.html",
+					},
+					{
+						id: "plain-notes",
+						scope: "workspace",
+						source: "templates/notes.txt.hbs",
+						output: "NOTES.txt",
+					},
+				],
+			},
+		},
+		{
+			"templates/models-panel.tsx.hbs": clientComponentV1,
+			"templates/banner.html.hbs":
+				'<section>\n{{#customRegion "Banner"}}\n<p>Default</p>\n{{/customRegion}}\n</section>\n',
+			"templates/notes.txt.hbs":
+				'{{#customRegion "Notes"}}\nInitial note\n{{/customRegion}}\n',
+		},
+	);
+
+	const created = await createWorkspace({
+		name: "regen-demo",
+		parentDirectory: base,
+	});
+	assert.equal(created.success, true);
+	const root = join(base, "regen-demo");
+
+	assert.equal(
+		(
+			await addPlugin({
+				rootDirectory: root,
+				spec: "firewake-plugin-ui",
+				registry: registry.url,
+			})
+		).success,
+		true,
+	);
+
+	// 1. Existing markerless file is overwritten on first adoption and markers are inserted.
+	mkdirSync(join(root, "src", "components"), { recursive: true });
+	writeFileSync(
+		join(root, "src/components/models-panel.tsx"),
+		'export function ModelsPanel() { return "legacy markerless"; }\n',
+	);
+
+	const firstPlan = await planGeneration({ rootDirectory: root });
+	assert.equal(firstPlan.success, true, JSON.stringify(firstPlan, null, 2));
+	const firstGen = await generateWorkspace({ rootDirectory: root });
+	assert.equal(firstGen.success, true, JSON.stringify(firstGen, null, 2));
+	if (firstPlan.success && firstGen.success) {
+		assert.equal(
+			firstPlan.files[0]?.content,
+			firstGen.files[0]?.content,
+			"Preview and write must match on first adoption",
+		);
+		assert.deepEqual(firstGen.files[0]?.protectedRegions, [
+			{
+				id: "StateManagement",
+				startMarker: "// Custom StateManagement START",
+				endMarker: "// Custom StateManagement END",
+				preserved: false,
+			},
+			{
+				id: "Computed",
+				startMarker: "// Custom Computed START",
+				endMarker: "// Custom Computed END",
+				preserved: false,
+			},
+		]);
+	}
+
+	const panelPath = join(root, "src/components/models-panel.tsx");
+	const htmlPath = join(root, "public/banner.html");
+	const notesPath = join(root, "NOTES.txt");
+
+	assert.match(
+		readFileSync(panelPath, "utf8"),
+		/\/\/ Custom StateManagement START\n\tconst \[query, setQuery\] = useState\(""\);\n\t\/\/ Custom StateManagement END/,
+	);
+	assert.match(
+		readFileSync(htmlPath, "utf8"),
+		/<!-- Custom Banner START -->\n<p>Default<\/p>\n<!-- Custom Banner END -->/,
+	);
+	assert.match(
+		readFileSync(notesPath, "utf8"),
+		/# Custom Notes START\nInitial note\n# Custom Notes END/,
+	);
+
+	// 2. Edit inside StateManagement (with CRLF) and make Banner intentionally empty;
+	// also make an edit outside markers that must NOT be preserved.
+	const editedPanel = [
+		'"use client";',
+		"// MANUAL EDIT OUTSIDE MARKERS",
+		'import { useState } from "react";',
+		"",
+		"export function ModelsPanel() {",
+		"\t// Custom StateManagement START",
+		'\tconst [query, setQuery] = useState("featured");\r',
+		"\tconst [onlyActive, setOnlyActive] = useState(true);\r",
+		"\t// Custom StateManagement END",
+		"",
+		"\t// Custom Computed START",
+		"\tconst count = models.length;",
+		"\t// Custom Computed END",
+		"}",
+		"",
+	].join("\n");
+	writeFileSync(panelPath, editedPanel, "utf8");
+	writeFileSync(
+		htmlPath,
+		"<section>\n<!-- Custom Banner START -->\n<!-- Custom Banner END -->\n</section>\n",
+		"utf8",
+	);
+
+	// Add an entity model so surrounding generated code changes.
+	assert.equal(
+		(await createModel({ rootDirectory: root, name: "invoice" })).success,
+		true,
+	);
+
+	// Update installed template to reorder regions (Computed before StateManagement) and add a new region (Effects).
+	const installedTemplatePath = join(
+		root,
+		"firewake/node_modules/firewake-plugin-ui/templates/models-panel.tsx.hbs",
+	);
+	writeFileSync(
+		installedTemplatePath,
+		[
+			'"use client";',
+			'import { useState } from "react";',
+			"",
+			"export function ModelsPanel() {",
+			"\tconst models = [{{#each entities}}{{json name}}{{#unless @last}}, {{/unless}}{{/each}}];",
+			'\t{{#customRegion "Computed"}}',
+			"\t// default computed",
+			"\t{{/customRegion}}",
+			'\t{{#customRegion "StateManagement"}}',
+			'\tconst [query, setQuery] = useState("");',
+			"\t{{/customRegion}}",
+			'\t{{#customRegion "Effects"}}',
+			"\t// new default effects",
+			"\t{{/customRegion}}",
+			"\treturn <div>{models.join(', ')} ({query})</div>;",
+			"}",
+			"",
+		].join("\n"),
+		"utf8",
+	);
+
+	const regenPlan = await planGeneration({ rootDirectory: root });
+	assert.equal(regenPlan.success, true, JSON.stringify(regenPlan, null, 2));
+	const regenResult = await generateWorkspace({ rootDirectory: root });
+	assert.equal(regenResult.success, true, JSON.stringify(regenResult, null, 2));
+
+	if (regenPlan.success && regenResult.success) {
+		const plannedPanel = regenPlan.files.find(
+			(f) => f.relativePath === "src/components/models-panel.tsx",
+		);
+		const writtenPanel = regenResult.files.find(
+			(f) => f.relativePath === "src/components/models-panel.tsx",
+		);
+		assert.equal(
+			plannedPanel?.content,
+			writtenPanel?.content,
+			"Live preview and generated file content must match verbatim",
+		);
+		assert.deepEqual(writtenPanel?.protectedRegions, [
+			{
+				id: "Computed",
+				startMarker: "// Custom Computed START",
+				endMarker: "// Custom Computed END",
+				preserved: true,
+			},
+			{
+				id: "StateManagement",
+				startMarker: "// Custom StateManagement START",
+				endMarker: "// Custom StateManagement END",
+				preserved: true,
+			},
+			{
+				id: "Effects",
+				startMarker: "// Custom Effects START",
+				endMarker: "// Custom Effects END",
+				preserved: false,
+			},
+		]);
+	}
+
+	const finalPanel = readFileSync(panelPath, "utf8");
+	assert.doesNotMatch(finalPanel, /MANUAL EDIT OUTSIDE MARKERS/);
+	assert.match(finalPanel, /const models = \["invoice"\];/);
+	// CRLF lines inside StateManagement preserved verbatim!
+	assert.ok(
+		finalPanel.includes(
+			'\t// Custom StateManagement START\n\tconst [query, setQuery] = useState("featured");\r\n\tconst [onlyActive, setOnlyActive] = useState(true);\r\n\t// Custom StateManagement END',
+		),
+	);
+	// Reordered Computed comes before StateManagement and kept its manual body.
+	assert.ok(
+		finalPanel.indexOf("// Custom Computed START") <
+			finalPanel.indexOf("// Custom StateManagement START"),
+	);
+	assert.ok(finalPanel.includes("\tconst count = models.length;\n"));
+	// New region Effects received its template default.
+	assert.ok(finalPanel.includes("\t// new default effects\n"));
+
+	// Empty Banner region stays empty even though the template had <p>Default</p>.
+	assert.equal(
+		readFileSync(htmlPath, "utf8"),
+		"<section>\n<!-- Custom Banner START -->\n<!-- Custom Banner END -->\n</section>\n",
+	);
+});
+
+test("YAML customIdentifierStart/End overrides follow precedence and format switches apply only the active format", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	await registry.publish(
+		{
+			name: "firewake-plugin-yaml-markers",
+			version: "1.0.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "markers",
+				kind: "integration",
+				displayName: "Markers",
+				customIdentifierStart: {
+					default: "# PluginDefault {{Identifier}} START",
+					ts: "// PluginTS {{Identifier}} START",
+				},
+				customIdentifierEnd: {
+					default: "# PluginDefault {{Identifier}} END",
+					ts: "// PluginTS {{Identifier}} END",
+				},
+				templates: [
+					{
+						id: "typed-ts",
+						scope: "workspace",
+						type: "ts",
+						source: "templates/a.ts.hbs",
+						output: "src/a.ts",
+					},
+					{
+						id: "typed-html",
+						scope: "workspace",
+						type: "html",
+						source: "templates/b.html.hbs",
+						output: "src/b.html",
+					},
+					{
+						id: "untyped",
+						scope: "workspace",
+						source: "templates/c.txt.hbs",
+						output: "src/c.txt",
+					},
+				],
+			},
+		},
+		{
+			"templates/a.ts.hbs":
+				'{{#customRegion "Code"}}\nexport const a = 1;\n{{/customRegion}}\n',
+			"templates/b.html.hbs":
+				'{{#customRegion "Markup"}}\n<p>v1</p>\n{{/customRegion}}\n',
+			"templates/c.txt.hbs":
+				'{{#customRegion "Plain"}}\nplain\n{{/customRegion}}\n',
+		},
+	);
+
+	const created = await createWorkspace({
+		name: "yaml-markers-demo",
+		parentDirectory: base,
+	});
+	assert.equal(created.success, true);
+	const root = join(base, "yaml-markers-demo");
+
+	assert.equal(
+		(
+			await addPlugin({
+				rootDirectory: root,
+				spec: "firewake-plugin-yaml-markers",
+				registry: registry.url,
+			})
+		).success,
+		true,
+	);
+
+	const yamlPath = join(root, "firewake/firewake.yaml");
+	writeFileSync(
+		yamlPath,
+		[
+			"schemaVersion: 1",
+			"name: yaml-markers-demo",
+			"plugins:",
+			"  markers:",
+			"    customIdentifierStart:",
+			'      default: "# YamlDefault {{Identifier}} START"',
+			'      html: "<!-- YamlHTML {{Identifier}} START -->"',
+			"    customIdentifierEnd:",
+			'      default: "# YamlDefault {{Identifier}} END"',
+			'      html: "<!-- YamlHTML {{Identifier}} END -->"',
+			"",
+		].join("\n"),
+	);
+
+	const gen1 = await generateWorkspace({ rootDirectory: root });
+	assert.equal(gen1.success, true, JSON.stringify(gen1, null, 2));
+	// ts has no YAML type override -> YAML default wins over Plugin type!
+	assert.match(
+		readFileSync(join(root, "src/a.ts"), "utf8"),
+		/# YamlDefault Code START/,
+	);
+	// html has YAML type override -> YAML type wins!
+	assert.match(
+		readFileSync(join(root, "src/b.html"), "utf8"),
+		/<!-- YamlHTML Markup START -->/,
+	);
+	// untyped uses YAML default!
+	assert.match(
+		readFileSync(join(root, "src/c.txt"), "utf8"),
+		/# YamlDefault Plain START/,
+	);
+
+	// Edit src/a.ts under the old format, then switch YAML format for ts.
+	writeFileSync(
+		join(root, "src/a.ts"),
+		"# YamlDefault Code START\nexport const a = 42;\n# YamlDefault Code END\n",
+	);
+	writeFileSync(
+		yamlPath,
+		[
+			"schemaVersion: 1",
+			"name: yaml-markers-demo",
+			"plugins:",
+			"  markers:",
+			'    customIdentifierStart: "// NewFormat {{Identifier}} BEGIN"',
+			'    customIdentifierEnd: "// NewFormat {{Identifier}} FINISH"',
+			"",
+		].join("\n"),
+	);
+
+	// Without migrating markers, only the active format applies -> overwritten with new markers.
+	const gen2 = await generateWorkspace({ rootDirectory: root });
+	assert.equal(gen2.success, true, JSON.stringify(gen2, null, 2));
+	assert.equal(
+		readFileSync(join(root, "src/a.ts"), "utf8"),
+		"// NewFormat Code BEGIN\nexport const a = 1;\n// NewFormat Code FINISH\n",
+	);
+
+	// Once user uses the active format, manual edits are preserved again.
+	writeFileSync(
+		join(root, "src/a.ts"),
+		"// NewFormat Code BEGIN\nexport const a = 99;\n// NewFormat Code FINISH\n",
+	);
+	const gen3 = await generateWorkspace({ rootDirectory: root });
+	assert.equal(gen3.success, true, JSON.stringify(gen3, null, 2));
+	assert.equal(
+		readFileSync(join(root, "src/a.ts"), "utf8"),
+		"// NewFormat Code BEGIN\nexport const a = 99;\n// NewFormat Code FINISH\n",
+	);
+});
+
+test("protected region errors and concurrent file modifications fail before writing any files", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	await registry.publish(
+		{
+			name: "firewake-plugin-errors",
+			version: "1.0.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "errors",
+				kind: "integration",
+				displayName: "Errors",
+				customIdentifierStart: "// Custom {{Identifier}} START",
+				customIdentifierEnd: "// Custom {{Identifier}} END",
+				templates: [
+					{
+						id: "first",
+						scope: "workspace",
+						type: "ts",
+						source: "templates/first.ts.hbs",
+						output: "src/first.ts",
+					},
+					{
+						id: "second",
+						scope: "workspace",
+						type: "ts",
+						source: "templates/second.ts.hbs",
+						output: "src/second.ts",
+					},
+				],
+			},
+		},
+		{
+			"templates/first.ts.hbs":
+				'export const first = "updated";\n{{#customRegion "Keep"}}\n{{/customRegion}}\n',
+			"templates/second.ts.hbs":
+				'{{#customRegion "Main"}}\nexport const second = 1;\n{{/customRegion}}\n',
+		},
+	);
+
+	const created = await createWorkspace({
+		name: "errors-demo",
+		parentDirectory: base,
+	});
+	assert.equal(created.success, true);
+	const root = join(base, "errors-demo");
+	assert.equal(
+		(
+			await addPlugin({
+				rootDirectory: root,
+				spec: "firewake-plugin-errors",
+				registry: registry.url,
+			})
+		).success,
+		true,
+	);
+
+	// Initial clean generation
+	assert.equal(
+		(await generateWorkspace({ rootDirectory: root })).success,
+		true,
+	);
+	const firstPath = join(root, "src/first.ts");
+	const secondPath = join(root, "src/second.ts");
+
+	// Put a marker in first.ts to verify it is NOT overwritten when second.ts fails.
+	const untouchedFirst =
+		'export const first = "untouched";\n// Custom Keep START\n// Custom Keep END\n';
+	writeFileSync(firstPath, untouchedFirst);
+
+	const badCases = [
+		{
+			name: "duplicate ID",
+			content:
+				"// Custom Main START\na\n// Custom Main END\n// Custom Main START\nb\n// Custom Main END\n",
+			code: "PROTECTED_REGION_DUPLICATE",
+		},
+		{
+			name: "nested regions",
+			content:
+				"// Custom Main START\n// Custom Inner START\n// Custom Inner END\n// Custom Main END\n",
+			code: "PROTECTED_REGION_NESTED",
+		},
+		{
+			name: "unclosed start",
+			content: "// Custom Main START\nexport const second = 2;\n",
+			code: "PROTECTED_REGION_MALFORMED",
+		},
+		{
+			name: "unmatched end",
+			content: "export const second = 2;\n// Custom Main END\n",
+			code: "PROTECTED_REGION_MALFORMED",
+		},
+		{
+			name: "mismatched end ID",
+			content: "// Custom Main START\n// Custom Other END\n",
+			code: "PROTECTED_REGION_MALFORMED",
+		},
+		{
+			name: "removed region ID",
+			content:
+				"// Custom Main START\nexport const second = 2;\n// Custom Main END\n// Custom RemovedRegion START\nconst keepMe = true;\n// Custom RemovedRegion END\n",
+			code: "PROTECTED_REGION_REMOVED",
+		},
+	];
+
+	for (const badCase of badCases) {
+		writeFileSync(secondPath, badCase.content);
+		const res = await generateWorkspace({ rootDirectory: root });
+		assert.equal(res.success, false, `Expected failure for ${badCase.name}`);
+		if (!res.success) {
+			assert.ok(
+				res.issues.some((issue) => issue.code === badCase.code),
+				`Expected ${badCase.code} for ${badCase.name}, got ${JSON.stringify(res.issues)}`,
+			);
+		}
+		assert.equal(
+			readFileSync(firstPath, "utf8"),
+			untouchedFirst,
+			`first.ts must stay untouched when second.ts fails (${badCase.name})`,
+		);
+		assert.equal(
+			readFileSync(secondPath, "utf8"),
+			badCase.content,
+			`second.ts must stay untouched on error (${badCase.name})`,
+		);
+	}
+
+	// Restore valid second.ts and test concurrent modification between plan and write.
+	writeFileSync(
+		secondPath,
+		"// Custom Main START\nexport const second = 2;\n// Custom Main END\n",
+	);
+	const plan = await planGeneration({ rootDirectory: root });
+	assert.equal(plan.success, true, JSON.stringify(plan, null, 2));
+
+	// Simulate an external editor modifying second.ts after planning!
+	const concurrentEdit =
+		"// Custom Main START\nexport const second = 999;\n// Custom Main END\n";
+	writeFileSync(secondPath, concurrentEdit);
+
+	if (plan.success) {
+		const applied = await applyGenerationPlan(plan);
+		assert.equal(applied.success, false);
+		if (!applied.success) {
+			assert.equal(applied.issues[0]?.code, "TARGET_FILE_CHANGED");
+		}
+	}
+	assert.equal(readFileSync(secondPath, "utf8"), concurrentEdit);
+	assert.equal(readFileSync(firstPath, "utf8"), untouchedFirst);
+});
+
+test("Next.js entity regeneration preserves custom Imports and Fields when adding new attributes", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	const nextjs = loadNextjsPluginFixture();
+	await registry.publish(nextjs.manifest, nextjs.files);
+
+	const created = await createWorkspace({
+		name: "nextjs-regen",
+		parentDirectory: base,
+		type: "@firewake/plugin-nextjs",
+		registry: registry.url,
+		noScaffold: true,
+	});
+	assert.equal(created.success, true);
+	const root = join(base, "nextjs-regen");
+
+	const modelRes = await createModel({ rootDirectory: root, name: "customer" });
+	assert.equal(modelRes.success, true);
+	assert.equal(
+		(await generateWorkspace({ rootDirectory: root })).success,
+		true,
+	);
+
+	const customerTsPath = join(root, "src/models/customer.ts");
+	const initialTs = readFileSync(customerTsPath, "utf8");
+	assert.match(initialTs, /\/\/ Custom Imports START/);
+	assert.match(initialTs, /\/\/ Custom Fields START/);
+
+	writeFileSync(
+		customerTsPath,
+		initialTs
+			.replace(
+				/(\/\/ Custom Imports START\r?\n)(\/\/ Custom Imports END)/,
+				'$1import type { CustomBadge } from "@/types";\n$2',
+			)
+			.replace(
+				/(\t\/\/ Custom Fields START\r?\n)(\t\/\/ Custom Fields END)/,
+				"$1\tbadge?: CustomBadge;\n$2",
+			),
+	);
+
+	const rev = modelRes.success ? modelRes.model.revision : "";
+	assert.equal(
+		(
+			await upsertModelAttribute({
+				rootDirectory: root,
+				name: "customer",
+				attributeName: "email",
+				attribute: { type: "string", required: true },
+				revision: rev,
+			})
+		).success,
+		true,
+	);
+
+	const regen = await generateWorkspace({ rootDirectory: root });
+	assert.equal(regen.success, true, JSON.stringify(regen, null, 2));
+	const updatedTs = readFileSync(customerTsPath, "utf8");
+	assert.match(updatedTs, /email: string;/);
+	assert.match(updatedTs, /import type \{ CustomBadge \} from "@\/types";/);
+	assert.match(updatedTs, /\tbadge\?: CustomBadge;/);
+});
+
+test("invalid YAML marker config still loads the workspace and fails generation", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	await registry.publish(
+		{
+			name: "firewake-plugin-invalid-markers",
+			version: "1.0.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "markers",
+				kind: "integration",
+				displayName: "Markers",
+				customIdentifierStart: "// Custom {{Identifier}} START",
+				customIdentifierEnd: "// Custom {{Identifier}} END",
+				templates: [
+					{
+						id: "main",
+						scope: "workspace",
+						type: "ts",
+						source: "templates/main.ts.hbs",
+						output: "src/main.ts",
+					},
+				],
+			},
+		},
+		{
+			"templates/main.ts.hbs":
+				'{{#customRegion "Main"}}\nexport const value = 1;\n{{/customRegion}}\n',
+		},
+	);
+
+	const created = await createWorkspace({
+		name: "invalid-markers-demo",
+		parentDirectory: base,
+	});
+	assert.equal(created.success, true);
+	const root = join(base, "invalid-markers-demo");
+	assert.equal(
+		(
+			await addPlugin({
+				rootDirectory: root,
+				spec: "firewake-plugin-invalid-markers",
+				registry: registry.url,
+			})
+		).success,
+		true,
+	);
+
+	writeFileSync(
+		join(root, "firewake/firewake.yaml"),
+		[
+			"schemaVersion: 1",
+			"name: invalid-markers-demo",
+			"plugins:",
+			"  markers:",
+			'    customIdentifierStart: "// Custom START"',
+			'    customIdentifierEnd: "// Custom {{Identifier}} END"',
+			"",
+		].join("\n"),
+	);
+
+	const loaded = await loadWorkspace(root);
+	assert.equal(loaded.success, true, JSON.stringify(loaded, null, 2));
+
+	const generated = await generateWorkspace({ rootDirectory: root });
+	assert.equal(generated.success, false);
+	if (!generated.success) {
+		assert.equal(generated.issues[0]?.code, "INVALID_CUSTOM_IDENTIFIER");
+	}
+	assert.equal(existsSync(join(root, "src/main.ts")), false);
+});
+
+test("ambiguous YAML start/end marker pairs fail generation after a successful workspace load", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	await registry.publish(
+		{
+			name: "firewake-plugin-ambiguous-markers",
+			version: "1.0.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "markers",
+				kind: "integration",
+				displayName: "Markers",
+				templates: [
+					{
+						id: "main",
+						scope: "workspace",
+						source: "templates/main.ts.hbs",
+						output: "src/main.ts",
+					},
+				],
+			},
+		},
+		{
+			"templates/main.ts.hbs":
+				'{{#customRegion "Main"}}\nexport const value = 1;\n{{/customRegion}}\n',
+		},
+	);
+
+	const created = await createWorkspace({
+		name: "ambiguous-markers-demo",
+		parentDirectory: base,
+	});
+	assert.equal(created.success, true);
+	const root = join(base, "ambiguous-markers-demo");
+	assert.equal(
+		(
+			await addPlugin({
+				rootDirectory: root,
+				spec: "firewake-plugin-ambiguous-markers",
+				registry: registry.url,
+			})
+		).success,
+		true,
+	);
+
+	writeFileSync(
+		join(root, "firewake/firewake.yaml"),
+		[
+			"schemaVersion: 1",
+			"name: ambiguous-markers-demo",
+			"plugins:",
+			"  markers:",
+			'    customIdentifierStart: "// Custom {{Identifier}}"',
+			'    customIdentifierEnd: "// Custom {{Identifier}}"',
+			"",
+		].join("\n"),
+	);
+
+	const loaded = await loadWorkspace(root);
+	assert.equal(loaded.success, true, JSON.stringify(loaded, null, 2));
+
+	const generated = await generateWorkspace({ rootDirectory: root });
+	assert.equal(generated.success, false);
+	if (!generated.success) {
+		assert.equal(generated.issues[0]?.code, "INVALID_CUSTOM_IDENTIFIER");
+	}
+	assert.equal(existsSync(join(root, "src/main.ts")), false);
+});
+
+test("generation refuses to rewrite a non-UTF-8 target file", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	await registry.publish(
+		{
+			name: "firewake-plugin-utf8-target",
+			version: "1.0.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "utf8",
+				kind: "integration",
+				displayName: "UTF8",
+				templates: [
+					{
+						id: "main",
+						scope: "workspace",
+						source: "templates/main.ts.hbs",
+						output: "src/main.ts",
+					},
+				],
+			},
+		},
+		{
+			"templates/main.ts.hbs": "export const value = 1;\n",
+		},
+	);
+
+	const created = await createWorkspace({
+		name: "utf8-target-demo",
+		parentDirectory: base,
+	});
+	assert.equal(created.success, true);
+	const root = join(base, "utf8-target-demo");
+	assert.equal(
+		(
+			await addPlugin({
+				rootDirectory: root,
+				spec: "firewake-plugin-utf8-target",
+				registry: registry.url,
+			})
+		).success,
+		true,
+	);
+
+	mkdirSync(join(root, "src"), { recursive: true });
+	const targetPath = join(root, "src/main.ts");
+	const invalidBytes = Buffer.from([0xff, 0xfe, 0x00, 0x41]);
+	writeFileSync(targetPath, invalidBytes);
+
+	const generated = await generateWorkspace({ rootDirectory: root });
+	assert.equal(generated.success, false);
+	if (!generated.success) {
+		assert.equal(generated.issues[0]?.code, "PROTECTED_REGION_READ_FAILED");
+		assert.match(generated.issues[0]?.message ?? "", /not valid UTF-8/);
+	}
+	assert.deepEqual(readFileSync(targetPath), invalidBytes);
 });

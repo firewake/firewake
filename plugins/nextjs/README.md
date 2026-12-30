@@ -47,11 +47,13 @@ Running `firewake generate` (or **Generate** in Studio) writes directly into the
 
 - `public/brand/logo.<ext>` (`asset:logo`): Brand logo copied from `firewake/assets/nextjs/` or the plugin default.
 - `src/app/icon.<ext>` (`asset:favicon`): Next.js App Router icon copied from `firewake/assets/nextjs/` or the plugin default.
-- `src/app/globals.css` (`globals-css`): Tailwind v4 theme variables (`--primary`, `--primary-foreground`, surfaces).
-- `src/app/layout.tsx` (`root-layout`): Next.js App Router root layout with navbar and configured `metadata`.
-- `src/app/page.tsx` (`home-page`): Firewake-styled homepage hero and generated model overview.
-- `src/models/<entity>.ts` (`entity-types`): TypeScript interface for each Firewake entity model.
-- `src/models/index.ts` (`entity-index`): Barrel export for all generated entity interfaces.
+- `src/app/globals.css` (`globals-css`, type `css`): Tailwind v4 theme variables (`--primary`, `--primary-foreground`, surfaces) with `/* Custom CustomStyles START */` protected region.
+- `src/app/layout.tsx` (`root-layout`, type `tsx`): Next.js App Router root layout with navbar, configured `metadata`, and `// Custom Imports START` protected region.
+- `src/app/page.tsx` (`home-page`, type `tsx`): Firewake-styled Server Component homepage hero and generated model overview with `// Custom Imports START` protected region.
+- `src/models/<entity>.ts` (`entity-types`, type `ts`): TypeScript interface for each Firewake entity model with `Imports` and `Fields` protected regions.
+- `src/models/index.ts` (`entity-index`, type `ts`): Barrel export for all generated entity interfaces with `Exports` protected region.
+
+Code placed inside `// Custom <Id> START` … `// Custom <Id> END` (or `/* Custom <Id> START */` … `/* Custom <Id> END */` in CSS) is preserved across regenerations. Marker formats can be overridden per plugin or template type via `plugins.nextjs.customIdentifierStart` / `customIdentifierEnd` in `firewake/firewake.yaml`.
 
 ## Commands
 

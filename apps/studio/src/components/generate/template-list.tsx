@@ -1,4 +1,5 @@
 import type {
+	CustomIdentifierSource,
 	GeneratedFileSummary,
 	PlannedTemplateSummary,
 } from "@firewake/core";
@@ -9,9 +10,25 @@ import {
 	FileCode2,
 	Image as ImageIcon,
 	Layers,
+	ShieldCheck,
 	Table2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+function identifierSourceLabel(source: CustomIdentifierSource): string {
+	switch (source) {
+		case "workspace-type":
+			return "YAML type";
+		case "workspace-default":
+			return "YAML default";
+		case "plugin-type":
+			return "Plugin type";
+		case "plugin-default":
+			return "Plugin default";
+		case "builtin-default":
+			return "Built-in default";
+	}
+}
 
 export function TemplateList({
 	templates,
@@ -156,6 +173,11 @@ export function TemplateList({
 													</>
 												)}
 											</span>
+											{template.kind !== "asset" && template.templateType && (
+												<span className="rounded-md border border-border/80 bg-muted/60 px-1.5 py-0.5 font-mono text-[11px] font-medium text-foreground/85">
+													{`type: ${template.templateType}`}
+												</span>
+											)}
 										</div>
 
 										<div className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums">
@@ -195,6 +217,35 @@ export function TemplateList({
 											{template.output}
 										</span>
 									</div>
+
+									{template.kind !== "asset" && template.customIdentifiers && (
+										<div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-border/60 bg-surface/50 px-2.5 py-1.5 text-[11px] text-muted-foreground">
+											<span className="inline-flex items-center gap-1 font-medium text-foreground/80">
+												<ShieldCheck
+													className="size-3 text-emerald-600 dark:text-emerald-400"
+													aria-hidden="true"
+												/>
+												Markers
+											</span>
+											<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+												{template.customIdentifiers.start}
+											</code>
+											<span aria-hidden="true">/</span>
+											<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+												{template.customIdentifiers.end}
+											</code>
+											<span className="text-[10px] text-muted-foreground">
+												(
+												{template.customIdentifiers.startSource ===
+												template.customIdentifiers.endSource
+													? identifierSourceLabel(
+															template.customIdentifiers.startSource,
+														)
+													: `${identifierSourceLabel(template.customIdentifiers.startSource)} / ${identifierSourceLabel(template.customIdentifiers.endSource)}`}
+												)
+											</span>
+										</div>
+									)}
 								</div>
 							</label>
 						</li>

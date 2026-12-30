@@ -459,6 +459,10 @@ export function PluginConfigSection({
 					const placeholder = field.placeholder ?? field.default;
 					const required = fieldRequiresInput(field);
 
+					const rawSaved = savedValues?.[field.key];
+					const savedStringPath =
+						typeof rawSaved === "string" ? rawSaved : undefined;
+
 					return (
 						<div
 							key={field.key}
@@ -486,7 +490,7 @@ export function PluginConfigSection({
 										inputId={inputId}
 										field={field}
 										preview={imagePreviews?.[field.key]}
-										savedPath={savedValues?.[field.key]}
+										savedPath={savedStringPath}
 										disabled={busy || needsReload}
 										busy={busyImageKey === field.key}
 										onUpload={(file) => void handleImageUpload(field, file)}

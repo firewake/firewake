@@ -1,16 +1,21 @@
 import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import { extname, relative, resolve } from "node:path";
 import {
+	type CustomIdentifierConfig,
 	compileTemplate,
+	customIdentifierConfigSchema,
 	type EntityTemplateContext,
 	type PluginConfigField,
 	type PluginKind,
 	type PluginPackageInfo,
 	type PluginTemplateEntry,
+	type ResolvedCustomIdentifiers,
 	readPluginTemplateSource,
+	resolveCustomIdentifiers,
 	resolvePluginAssetSource,
 	type TemplateRenderContext,
 	type TemplateScope,
+	validateCustomIdentifierPair,
 	type WorkspaceTemplateContext,
 } from "@firewake/sdk";
 import isPathInside from "is-path-inside";
@@ -28,9 +33,15 @@ import {
 	isAllowedImageExtension,
 	renderImageOutputPath,
 } from "../workspace/plugin-config";
+import type { WorkspacePluginConfigValues } from "../workspace/workspace.schema";
 import { workspaceConfigDirectory } from "../workspace/workspace-paths";
 import { isFsError } from "../yaml/fs-error";
 import { buildWorkspaceTemplateContext } from "./context";
+import {
+	mergeProtectedRegions,
+	type PlannedProtectedRegion,
+} from "./protected-regions";
+import { inspectExistingTemplateTarget } from "./target-file";
 
 export type GenerationIssueCode =
 	| WorkspaceIssue["code"]
@@ -42,6 +53,13 @@ export type GenerationIssueCode =
 	| "TEMPLATE_SYNTAX_ERROR"
 	| "TEMPLATE_RENDER_ERROR"
 	| "INVALID_TEMPLATE_SOURCE"
+	| "INVALID_CUSTOM_IDENTIFIER"
+	| "PROTECTED_REGION_DUPLICATE"
+	| "PROTECTED_REGION_NESTED"
+	| "PROTECTED_REGION_MALFORMED"
+	| "PROTECTED_REGION_REMOVED"
+	| "PROTECTED_REGION_READ_FAILED"
+	| "TARGET_FILE_CHANGED"
 	| "ASSET_NOT_FOUND"
 	| "INVALID_ASSET_SOURCE"
 	| "INVALID_OUTPUT_PATH"
@@ -74,10 +92,12 @@ export interface PlannedTemplateSummary {
 	pluginPackage: string;
 	pluginKind: PluginKind;
 	templateId: string;
+	templateType?: string;
 	scope: TemplateScope;
 	source: string;
 	output: string;
 	description?: string;
+	customIdentifiers?: ResolvedCustomIdentifiers;
 	selected: boolean;
 	fileCount: number;
 }
@@ -89,6 +109,7 @@ export interface PlannedGeneratedFile {
 	pluginDisplayName: string;
 	pluginPackage: string;
 	templateId: string;
+	templateType?: string;
 	templateSource: string;
 	outputPattern: string;
 	scope: TemplateScope;
@@ -97,7 +118,11 @@ export interface PlannedGeneratedFile {
 	absolutePath: string;
 	sourcePath: string;
 	existedBefore: boolean;
+	/** SHA-256 of existing target file bytes during planning, or null when absent. */
+	baseRevision?: string | null;
 	content: string;
+	customIdentifiers?: ResolvedCustomIdentifiers;
+	protectedRegions?: PlannedProtectedRegion[];
 	previewDataUrl?: string;
 	byteLength?: number;
 	cleanupPaths?: string[];
@@ -126,6 +151,28 @@ export type PlanGenerationResult =
 interface LoadedPlugin {
 	pluginDir: string;
 	info: PluginPackageInfo;
+}
+
+function readWorkspaceCustomIdentifier(
+	pluginId: string,
+	pluginValues: Readonly<WorkspacePluginConfigValues> | undefined,
+	key: "customIdentifierStart" | "customIdentifierEnd",
+):
+	| { success: true; config: CustomIdentifierConfig | undefined }
+	| { success: false; message: string } {
+	if (pluginValues === undefined || !Object.hasOwn(pluginValues, key)) {
+		return { success: true, config: undefined };
+	}
+
+	const parsed = customIdentifierConfigSchema.safeParse(pluginValues[key]);
+	if (!parsed.success) {
+		return {
+			success: false,
+			message: `Plugin "${pluginId}" ${key}: ${parsed.error.issues[0]?.message ?? "invalid custom identifier config"}`,
+		};
+	}
+
+	return { success: true, config: parsed.data };
 }
 
 async function targetExists(filePath: string): Promise<boolean> {
@@ -234,9 +281,12 @@ async function planTemplateFiles(params: {
 	plugin: LoadedPlugin;
 	template: PluginTemplateEntry;
 	templateKey: string;
+	customIdentifiers: ResolvedCustomIdentifiers;
 	workspaceContext: WorkspaceTemplateContext;
 	rootDir: string;
+	realRootDir: string;
 	firewakeDir: string;
+	realFirewakeDir: string;
 	seenTargets: Map<string, PlannedGeneratedFile>;
 	files: PlannedGeneratedFile[];
 	issues: GenerationIssue[];
@@ -245,9 +295,12 @@ async function planTemplateFiles(params: {
 		plugin,
 		template,
 		templateKey,
+		customIdentifiers,
 		workspaceContext,
 		rootDir,
+		realRootDir,
 		firewakeDir,
+		realFirewakeDir,
 		seenTargets,
 		files,
 		issues,
@@ -339,12 +392,66 @@ async function planTemplateFiles(params: {
 			continue;
 		}
 
-		const renderedContent = compiledContent.render(invocation.context);
+		const renderedContent = compiledContent.render(invocation.context, {
+			customIdentifiers: {
+				start: customIdentifiers.start,
+				end: customIdentifiers.end,
+			},
+		});
 		if (!renderedContent.success) {
 			for (const issue of renderedContent.issues) {
 				issues.push({
 					code: issue.code,
 					message: `Plugin "${pluginId}" template "${template.id}": ${issue.message}`,
+					pluginId,
+					templateId: template.id,
+				});
+			}
+			continue;
+		}
+
+		const conflictKey = targetCheck.relativePath.toLowerCase();
+		const existing = seenTargets.get(conflictKey);
+		if (existing !== undefined) {
+			issues.push({
+				code: "GENERATION_PATH_CONFLICT",
+				message: `Output path "${targetCheck.relativePath}" is targeted by both "${existing.pluginId}/${existing.templateId}" and "${pluginId}/${template.id}".`,
+				filePath: targetCheck.absolutePath,
+				pluginId,
+				templateId: template.id,
+			});
+			continue;
+		}
+
+		const existingTarget = await inspectExistingTemplateTarget({
+			absolutePath: targetCheck.absolutePath,
+			relativePath: targetCheck.relativePath,
+			realRootDir,
+			realFirewakeDir,
+		});
+		if (!existingTarget.success) {
+			issues.push({
+				code: existingTarget.code,
+				message: `Plugin "${pluginId}" template "${template.id}": ${existingTarget.message}`,
+				filePath: targetCheck.absolutePath,
+				pluginId,
+				templateId: template.id,
+			});
+			continue;
+		}
+
+		const merged = mergeProtectedRegions({
+			renderedContent: renderedContent.output,
+			existingContent: existingTarget.existingContent,
+			patterns: customIdentifiers,
+			relativePath: targetCheck.relativePath,
+		});
+		if (!merged.success) {
+			for (const issue of merged.issues) {
+				issues.push({
+					code: issue.code,
+					message: `Plugin "${pluginId}" template "${template.id}": ${issue.message}`,
+					filePath: targetCheck.absolutePath,
 					pluginId,
 					templateId: template.id,
 				});
@@ -359,6 +466,7 @@ async function planTemplateFiles(params: {
 			pluginDisplayName,
 			pluginPackage: plugin.info.packageName,
 			templateId: template.id,
+			...(template.type !== undefined ? { templateType: template.type } : {}),
 			templateSource: template.source,
 			outputPattern: template.output,
 			scope: template.scope,
@@ -368,22 +476,12 @@ async function planTemplateFiles(params: {
 			relativePath: targetCheck.relativePath,
 			absolutePath: targetCheck.absolutePath,
 			sourcePath: sourceResult.filePath,
-			existedBefore: await targetExists(targetCheck.absolutePath),
-			content: renderedContent.output,
+			existedBefore: existingTarget.existedBefore,
+			baseRevision: existingTarget.baseRevision,
+			content: merged.content,
+			customIdentifiers,
+			protectedRegions: merged.regions,
 		};
-
-		const conflictKey = targetCheck.relativePath.toLowerCase();
-		const existing = seenTargets.get(conflictKey);
-		if (existing !== undefined) {
-			issues.push({
-				code: "GENERATION_PATH_CONFLICT",
-				message: `Output path "${planned.relativePath}" is targeted by both "${existing.pluginId}/${existing.templateId}" and "${planned.pluginId}/${planned.templateId}".`,
-				filePath: planned.absolutePath,
-				pluginId,
-				templateId: template.id,
-			});
-			continue;
-		}
 
 		seenTargets.set(conflictKey, planned);
 		files.push(planned);
@@ -740,6 +838,13 @@ export async function planGeneration(
 		realRootDir = rootDir;
 	}
 
+	let realFirewakeDir = firewakeDir;
+	try {
+		realFirewakeDir = await realpath(firewakeDir);
+	} catch {
+		realFirewakeDir = firewakeDir;
+	}
+
 	const contextResult = buildWorkspaceTemplateContext(
 		workspaceResult.workspace,
 		modelsResult.models,
@@ -759,15 +864,46 @@ export async function planGeneration(
 			kind: pluginKind,
 			templates: pluginTemplates = [],
 			config: pluginConfig,
+			customIdentifierStart: pluginStart,
+			customIdentifierEnd: pluginEnd,
 		} = plugin.info.manifest;
+		const workspacePluginValues =
+			workspaceResult.workspace.config.plugins?.[pluginId];
+		const workspaceStart = readWorkspaceCustomIdentifier(
+			pluginId,
+			workspacePluginValues,
+			"customIdentifierStart",
+		);
+		const workspaceEnd = readWorkspaceCustomIdentifier(
+			pluginId,
+			workspacePluginValues,
+			"customIdentifierEnd",
+		);
+		if (!workspaceStart.success) {
+			issues.push({
+				code: "INVALID_CUSTOM_IDENTIFIER",
+				message: workspaceStart.message,
+				pluginId,
+			});
+		}
+		if (!workspaceEnd.success) {
+			issues.push({
+				code: "INVALID_CUSTOM_IDENTIFIER",
+				message: workspaceEnd.message,
+				pluginId,
+			});
+		}
+		if (!workspaceStart.success || !workspaceEnd.success) {
+			continue;
+		}
 
 		for (const field of pluginConfig?.fields ?? []) {
 			if (field.type !== "image") continue;
+			const rawValue = workspacePluginValues?.[field.key];
 			await planPluginImageField({
 				plugin,
 				field,
-				configuredValue:
-					workspaceResult.workspace.config.plugins?.[pluginId]?.[field.key],
+				configuredValue: typeof rawValue === "string" ? rawValue : undefined,
 				selectedSet,
 				rootDir,
 				realRootDir,
@@ -783,6 +919,25 @@ export async function planGeneration(
 			const templateKey = `${pluginId}/${template.id}`;
 			const selected =
 				selectedSet === undefined || selectedSet.has(templateKey);
+			const customIdentifiers = resolveCustomIdentifiers({
+				templateType: template.type,
+				pluginStart,
+				pluginEnd,
+				workspaceStart: workspaceStart.config,
+				workspaceEnd: workspaceEnd.config,
+			});
+			const pairValidation = validateCustomIdentifierPair(
+				customIdentifiers.start,
+				customIdentifiers.end,
+			);
+			if (!pairValidation.valid) {
+				issues.push({
+					code: "INVALID_CUSTOM_IDENTIFIER",
+					message: `Plugin "${pluginId}" template "${template.id}": ${pairValidation.message}`,
+					pluginId,
+					templateId: template.id,
+				});
+			}
 
 			templates.push({
 				key: templateKey,
@@ -792,26 +947,31 @@ export async function planGeneration(
 				pluginPackage: plugin.info.packageName,
 				pluginKind,
 				templateId: template.id,
+				...(template.type !== undefined ? { templateType: template.type } : {}),
 				scope: template.scope,
 				source: template.source,
 				output: template.output,
 				...(template.description !== undefined
 					? { description: template.description }
 					: {}),
+				customIdentifiers,
 				selected,
 				fileCount:
 					template.scope === "workspace" ? 1 : workspaceContext.entities.length,
 			});
 
-			if (!selected) continue;
+			if (!selected || !pairValidation.valid) continue;
 
 			await planTemplateFiles({
 				plugin,
 				template,
 				templateKey,
+				customIdentifiers,
 				workspaceContext,
 				rootDir,
+				realRootDir,
 				firewakeDir,
+				realFirewakeDir,
 				seenTargets,
 				files,
 				issues,
