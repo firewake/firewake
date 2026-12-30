@@ -307,13 +307,14 @@ Both `project-type` and `integration` plugins can declare Handlebars templates i
 }
 ```
 
-| Field         | Required | Description                                                                                                       |
-| ------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
-| `id`          | Yes      | Unique lowercase kebab-case identifier within the plugin (`^[a-z][a-z0-9-]*$`).                                   |
-| `scope`       | Yes      | `"workspace"` (rendered once per workspace) or `"entity"` (rendered once per model under `firewake/models/`).     |
-| `source`      | Yes      | Relative path to the `.hbs` file inside the plugin package. Verified to stay inside the package directory.        |
-| `output`      | Yes      | Handlebars path template relative to the workspace root. Cannot escape the workspace or write inside `firewake/`. |
-| `description` | No       | Optional human-readable description of the generated artifact.                                                    |
+| Field         | Required | Description                                                                                                        |
+| ------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| `id`          | Yes      | Unique lowercase kebab-case identifier within the plugin (`^[a-z][a-z0-9-]*$`).                                    |
+| `scope`       | Yes      | `"workspace"` (rendered once per workspace) or `"entity"` (rendered once per model under `firewake/models/`).      |
+| `type`        | No       | Optional template file type (e.g. `"ts"`, `"tsx"`, `"html"`, `"css"`) used to select type-specific custom markers. |
+| `source`      | Yes      | Relative path to the `.hbs` file inside the plugin package. Verified to stay inside the package directory.         |
+| `output`      | Yes      | Handlebars path template relative to the workspace root. Cannot escape the workspace or write inside `firewake/`.  |
+| `description` | No       | Optional human-readable description of the generated artifact.                                                     |
 
 #### Template context contract
 
@@ -328,7 +329,141 @@ Templates are rendered with Handlebars (`strict: true`, `noEscape: true`). All d
     - `relationTargets`: sorted, deduplicated array of external target entity names (excluding self-relations)
 - **`entity` scope** receives `{ workspace, entities, entity }`, where `entity` is the current element of `entities`.
 
-Built-in Handlebars helpers: `pascalCase`, `camelCase`, `kebabCase`, `snakeCase` (from `change-case`), `eq`, and `json`.
+Built-in Handlebars helpers: `pascalCase`, `camelCase`, `kebabCase`, `snakeCase` (from `change-case`), `eq`, `json`, and `customRegion` in block form `{{#customRegion "RegionId"}}...{{/customRegion}}` or inline form `{{customRegion "RegionId"}}`.
+
+#### Protected regions & regeneration (`customIdentifierStart` / `customIdentifierEnd`)
+
+Templates can anchor named manual code sections that survive regeneration when models or templates change. `customRegion` writes the effective start and end markers for a stable region ID. Markers must appear on their own output line, with optional leading or trailing spaces or tabs. Region IDs must match `^[A-Za-z0-9][A-Za-z0-9._:-]*$`.
+
+**Block form** uses an opening tag, an optional default body, and a closing tag:
+
+```hbs
+{{#customRegion "RegionId"}}
+optional default body
+{{/customRegion}}
+```
+
+- Opening tag: `{{#customRegion "RegionId"}}`
+- Closing tag: `{{/customRegion}}`
+- The body is the template default for a new or still-empty generated file. On later regenerations, Firewake keeps the manual body already stored between the matching markers.
+
+Example with a default body:
+
+```hbs
+"use client";
+import { useState } from "react";
+
+export function ModelsPanel() {
+	{{#customRegion "StateManagement"}}
+	const [query, setQuery] = useState("");
+	{{/customRegion}}
+}
+```
+
+Rendered with the TypeScript marker format:
+
+```ts
+export function ModelsPanel() {
+	// Custom StateManagement START
+	const [query, setQuery] = useState("");
+	// Custom StateManagement END
+}
+```
+
+Empty block regions are valid and keep their markers:
+
+```hbs
+{{#customRegion "Imports"}}
+{{/customRegion}}
+```
+
+Indent the helper line to match the surrounding code. Empty regions keep that same marker indent:
+
+```hbs
+export interface User {
+	{{#customRegion "Fields"}}
+	{{/customRegion}}
+}
+```
+
+**Inline form** writes an empty region and has no closing tag:
+
+```hbs
+{{customRegion "RegionId"}}
+```
+
+- Inline tag: `{{customRegion "RegionId"}}`
+- There is no `{{/customRegion}}` for this form
+- The helper writes the start marker, a newline, and the end marker
+- Use inline only for empty regions
+
+Rendered with the TypeScript marker format:
+
+```ts
+// Custom RegionId START
+// Custom RegionId END
+```
+
+Place both the block tags and the inline tag on their own template lines so each generated marker occupies a whole output line. The helper uses the indent of that template line for the generated markers:
+
+```hbs
+export function NotesPanel() {
+	{{customRegion "Notes"}}
+}
+```
+
+Because regeneration matches whole marker lines, keep the generated start and end markers on separate lines and out of surrounding code.
+
+Plugins can declare default marker patterns in `package.json#firewake`, and workspaces can override them under `plugins.<plugin-id>` in `firewake/firewake.yaml`. Each field accepts either a single-line string containing `{{Identifier}}` exactly once, or a map keyed by template `type` (plus optional `"default"`):
+
+```json
+{
+	"firewake": {
+		"customIdentifierStart": {
+			"ts": "// Custom {{Identifier}} START",
+			"tsx": "// Custom {{Identifier}} START",
+			"css": "/* Custom {{Identifier}} START */"
+		},
+		"customIdentifierEnd": {
+			"ts": "// Custom {{Identifier}} END",
+			"tsx": "// Custom {{Identifier}} END",
+			"css": "/* Custom {{Identifier}} END */"
+		}
+	}
+}
+```
+
+Workspace YAML override example (`firewake/firewake.yaml` — always quote values starting with `#` so YAML does not treat them as comments):
+
+```yaml
+plugins:
+  nextjs:
+    customIdentifierStart:
+      default: "# Custom {{Identifier}} START"
+      ts: "// Custom {{Identifier}} START"
+      html: "<!-- Custom {{Identifier}} START -->"
+    customIdentifierEnd:
+      default: "# Custom {{Identifier}} END"
+      ts: "// Custom {{Identifier}} END"
+      html: "<!-- Custom {{Identifier}} END -->"
+```
+
+Resolution precedence per marker (`start` and `end` independently):
+
+1. Workspace YAML `type` entry (only when the template declares `type`)
+2. Workspace YAML default (scalar string or `"default"` map entry)
+3. Plugin manifest `type` entry (only when the template declares `type`)
+4. Plugin manifest default (scalar string or `"default"` map entry)
+5. Built-in default (`# Custom {{Identifier}} START` / `# Custom {{Identifier}} END`)
+
+Regeneration rules and boundaries:
+
+- **Whole-line literal matching**: Markers must stand on their own line (optional leading/trailing spaces or tabs). Block opening/closing tags and the inline `{{customRegion "RegionId"}}` tag should therefore sit on their own template lines. Region identifiers must match `^[A-Za-z0-9][A-Za-z0-9._:-]*$`. Ambiguous start/end pairs are rejected.
+- **Stable ID matching per file**: Regions are matched by ID within each output file, not by order or line position. Surrounding code, marker lines, and region order come from the newly rendered template; manual bodies inside matching markers are spliced verbatim (including empty bodies and CRLF endings). New region IDs receive their template default.
+- **First adoption & format switches**: Existing files with no markers matching the currently configured format are overwritten cleanly so markers are inserted. Only the currently configured format is active — Firewake does not keep marker history or auto-migrate when you change marker syntax.
+- **Edits outside markers**: Code outside protected markers is always regenerated from the template.
+- **Safety errors before writing**: Duplicate region IDs, nested markers, unclosed/unmatched markers, region IDs removed from a template, symlink targets, invalid UTF-8 targets, invalid marker configuration, and concurrent edits detected before writing starts fail without changing files. If a later file in the same batch fails after writing has begun, already written files stay updated; re-run generation to continue from the new plan.
+- **Studio preview parity**: Firewake Studio (`/generate`) uses the same Core planner as `firewake generate`, displaying each template's declared `type`, effective marker patterns, concrete region markers, and live merged preview.
 
 `firewake plugin check` validates every template entry in `package.json#firewake.templates`, verifies that `source` exists inside the plugin package, and checks Handlebars syntax for both `output` and template contents. Run `firewake generate` (or **Generate** on the Studio dashboard) inside a workspace to render all installed plugin templates.
 

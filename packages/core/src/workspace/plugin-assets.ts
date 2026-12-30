@@ -253,8 +253,10 @@ export async function saveWorkspacePluginImageAsset({
 		};
 	}
 
-	const previousPath =
+	const rawPreviousPath =
 		snapshot.workspace.config.plugins?.[pluginId]?.[fieldKey];
+	const previousPath =
+		typeof rawPreviousPath === "string" ? rawPreviousPath : undefined;
 	const managedDir = workspacePluginAssetsDirectory(root, pluginId);
 	const targetFileName = `${fieldKey}${extension}`;
 	const targetAbsolutePath = join(managedDir, targetFileName);
@@ -336,9 +338,11 @@ export async function clearWorkspacePluginImageAsset({
 	if (!fieldResult.success) return fieldResult;
 
 	const snapshot = await readWorkspaceSnapshot(root);
-	const previousPath = snapshot.success
+	const rawPreviousPath = snapshot.success
 		? snapshot.workspace.config.plugins?.[pluginId]?.[fieldKey]
 		: undefined;
+	const previousPath =
+		typeof rawPreviousPath === "string" ? rawPreviousPath : undefined;
 
 	const updated = await updateWorkspacePluginConfig({
 		rootDirectory: root,

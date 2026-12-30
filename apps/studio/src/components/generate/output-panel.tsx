@@ -1,6 +1,11 @@
 import type { GeneratedFileSummary } from "@firewake/core";
 import { Link } from "@tanstack/react-router";
-import { ChevronsDownUp, ChevronsUpDown, FolderTree } from "lucide-react";
+import {
+	ChevronsDownUp,
+	ChevronsUpDown,
+	FolderTree,
+	ShieldCheck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
 	FileStatusBadge,
@@ -188,7 +193,91 @@ export function GenerationOutputPanel({
 											{inspectedFile.outputPattern}
 										</dd>
 									</div>
+									{inspectedFile.kind === "template" &&
+										inspectedFile.customIdentifiers && (
+											<>
+												<div>
+													<dt className="text-[11px] font-medium text-muted-foreground">
+														Template type
+													</dt>
+													<dd className="mt-0.5 font-mono text-[11px] text-foreground">
+														{inspectedFile.templateType ?? "default (untyped)"}
+													</dd>
+												</div>
+												<div>
+													<dt className="text-[11px] font-medium text-muted-foreground">
+														Identifier markers
+													</dt>
+													<dd className="mt-0.5 flex flex-wrap items-center gap-1 font-mono text-[11px] text-foreground">
+														<code className="rounded bg-muted px-1 py-0.5">
+															{inspectedFile.customIdentifiers.start}
+														</code>
+														<span className="text-muted-foreground">/</span>
+														<code className="rounded bg-muted px-1 py-0.5">
+															{inspectedFile.customIdentifiers.end}
+														</code>
+													</dd>
+												</div>
+											</>
+										)}
 								</dl>
+
+								{inspectedFile.kind === "template" && (
+									<div className="space-y-1.5 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs">
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+												<ShieldCheck
+													className="size-3.5 text-emerald-600 dark:text-emerald-400"
+													aria-hidden="true"
+												/>
+												Protected regions
+											</span>
+											<span className="text-[11px] text-muted-foreground tabular-nums">
+												{inspectedFile.protectedRegions?.length ?? 0}{" "}
+												{(inspectedFile.protectedRegions?.length ?? 0) === 1
+													? "region"
+													: "regions"}
+											</span>
+										</div>
+										{inspectedFile.protectedRegions &&
+										inspectedFile.protectedRegions.length > 0 ? (
+											<ul className="space-y-1.5 pt-0.5">
+												{inspectedFile.protectedRegions.map((region) => (
+													<li
+														key={region.id}
+														className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-2 py-1"
+													>
+														<div className="flex flex-wrap items-center gap-1.5">
+															<span className="font-mono text-[11px] font-semibold text-foreground">
+																{region.id}
+															</span>
+															<span
+																className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+																	region.preserved
+																		? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+																		: "bg-muted text-muted-foreground"
+																}`}
+															>
+																{region.preserved
+																	? "Preserved"
+																	: "Template default"}
+															</span>
+														</div>
+														<div className="flex flex-wrap items-center gap-1 font-mono text-[10px] text-muted-foreground">
+															<code>{region.startMarker}</code>
+															<span aria-hidden="true">→</span>
+															<code>{region.endMarker}</code>
+														</div>
+													</li>
+												))}
+											</ul>
+										) : (
+											<p className="text-[11px] text-muted-foreground">
+												No protected regions in this file.
+											</p>
+										)}
+									</div>
+								)}
 							</div>
 
 							<div className="max-h-[24rem] flex-1 overflow-auto bg-muted/25 p-4">

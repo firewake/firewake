@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -128,4 +134,26 @@ test("firewake generate produces files from @firewake/plugin-nextjs and plugin c
 	assert.equal(secondGen.status, 0, secondGen.stderr);
 	assert.match(secondGen.stdout, /updated src\/app\/layout\.tsx/);
 	assert.match(secondGen.stdout, /updated src\/models\/order-item\.ts/);
+
+	// Edit inside protected region, regenerate, and confirm preservation.
+	const orderItemPath = join(projectDir, "src/models/order-item.ts");
+	const originalOrderItem = readFileSync(orderItemPath, "utf8");
+	const editedOrderItem = originalOrderItem.replace(
+		/(\t\/\/ Custom Fields START\r?\n)(\t\/\/ Custom Fields END)/,
+		"$1\tcustomNotes?: string;\n$2",
+	);
+	assert.notEqual(editedOrderItem, originalOrderItem);
+	writeFileSync(orderItemPath, editedOrderItem);
+
+	const thirdGen = await runCli(["generate"], projectDir);
+	assert.equal(thirdGen.status, 0, thirdGen.stderr);
+	assert.match(readFileSync(orderItemPath, "utf8"), /\tcustomNotes\?: string;/);
+
+	// Corrupt a marker and verify CLI fails cleanly without overwriting the file.
+	const brokenOrderItem = "// Custom Fields START\n\tcustomNotes?: string;\n";
+	writeFileSync(orderItemPath, brokenOrderItem);
+	const brokenGen = await runCli(["generate"], projectDir);
+	assert.notEqual(brokenGen.status, 0);
+	assert.match(brokenGen.stderr, /unclosed protected region "Fields"/);
+	assert.equal(readFileSync(orderItemPath, "utf8"), brokenOrderItem);
 });

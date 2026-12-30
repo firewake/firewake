@@ -6,6 +6,7 @@ import {
 } from "@firewake/sdk";
 
 import type { YamlPatchOperation } from "../yaml/update-yaml-file";
+import type { WorkspacePluginConfigValues } from "./workspace.schema";
 
 export type ResolvedPluginConfigValues = Record<string, string | null>;
 
@@ -76,7 +77,7 @@ function normalizeColorValue(value: string): string {
  */
 export function resolvePluginConfigValues(
 	fields: readonly PluginConfigField[],
-	configured: Readonly<Record<string, string>> | undefined,
+	configured: Readonly<WorkspacePluginConfigValues> | undefined,
 ): {
 	values: ResolvedPluginConfigValues;
 	warnings: PluginConfigResolveWarning[];

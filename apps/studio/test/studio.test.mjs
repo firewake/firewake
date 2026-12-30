@@ -91,13 +91,31 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 						},
 					],
 				},
+				customIdentifierStart: {
+					ts: "// Custom {{Identifier}} START",
+					tsx: "// Custom {{Identifier}} START",
+				},
+				customIdentifierEnd: {
+					ts: "// Custom {{Identifier}} END",
+					tsx: "// Custom {{Identifier}} END",
+				},
 				templates: [
 					{
 						id: "entity-types",
 						scope: "entity",
+						type: "ts",
 						source: "templates/entity.ts.hbs",
 						output: "src/models/{{entity.name}}.ts",
 						description: "Generated entity interface",
+					},
+					{
+						id: "client-widget",
+						scope: "workspace",
+						type: "tsx",
+						source: "templates/widget.tsx.hbs",
+						output: "src/components/widget.tsx",
+						description:
+							"Client component with protected StateManagement region",
 					},
 				],
 			},
@@ -106,7 +124,9 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 			"assets/default-logo.svg":
 				'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="#e25822"/></svg>\n',
 			"templates/entity.ts.hbs":
-				"export interface {{pascalCase entity.name}} {}\n",
+				'export interface {{pascalCase entity.name}} {\n\t{{#customRegion "Fields"}}\n\t{{/customRegion}}\n}\n',
+			"templates/widget.tsx.hbs":
+				'"use client";\nimport { useState } from "react";\nexport function Widget() {\n\t{{#customRegion "StateManagement"}}\n\tconst [filter, setFilter] = useState("");\n\t{{/customRegion}}\n\treturn <div>{filter}</div>;\n}\n',
 		},
 	);
 
@@ -259,11 +279,98 @@ test("Studio renders Dashboard, Project, and /plugins for a typed workspace", as
 		const generateHtml = await generateRes.text();
 		assert.match(generateHtml, /Templates/);
 		assert.match(generateHtml, /entity-types/);
+		assert.match(generateHtml, /client-widget/);
+		assert.match(generateHtml, /type: tsx/);
+		assert.match(generateHtml, /\/\/ Custom \{\{Identifier\}\} START/);
+		assert.match(generateHtml, /\/\/ Custom \{\{Identifier\}\} END/);
 		assert.match(generateHtml, /src\/models\/\{\{entity\.name\}\}\.ts/);
 		assert.match(generateHtml, /Planned output/);
 		assert.match(generateHtml, /product\.ts/);
 		assert.match(generateHtml, /customer\.ts/);
+		assert.match(generateHtml, /widget\.tsx/);
 		assert.match(generateHtml, /Insert/);
+	} finally {
+		studio.close();
+		await studio.closed;
+	}
+});
+
+test("Studio /generate inspects protected regions, effective markers, and live merged preview", async (t) => {
+	const base = tempDir(t);
+	const registry = await startMockRegistry();
+	t.after(() => registry.close());
+
+	await registry.publish(
+		{
+			name: "thirdparty-plugin-client-regions",
+			version: "1.0.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "client-regions",
+				kind: "project-type",
+				displayName: "Client Regions",
+				commands: {
+					new: {
+						default: [[process.execPath, "-e", "process.exit(0)"]],
+					},
+				},
+				customIdentifierStart: {
+					tsx: "// Custom {{Identifier}} START",
+				},
+				customIdentifierEnd: {
+					tsx: "// Custom {{Identifier}} END",
+				},
+				templates: [
+					{
+						id: "client-widget",
+						scope: "workspace",
+						type: "tsx",
+						source: "templates/widget.tsx.hbs",
+						output: "src/components/widget.tsx",
+						description:
+							"Client component with protected StateManagement region",
+					},
+				],
+			},
+		},
+		{
+			"templates/widget.tsx.hbs":
+				'"use client";\nimport { useState } from "react";\nexport function Widget() {\n\t{{#customRegion "StateManagement"}}\n\tconst [filter, setFilter] = useState("");\n\t{{/customRegion}}\n\treturn <div>{filter}</div>;\n}\n',
+		},
+	);
+
+	const created = await createWorkspace({
+		name: "studio-regions",
+		parentDirectory: base,
+		type: "thirdparty-plugin-client-regions",
+		registry: registry.url,
+		noScaffold: true,
+	});
+	assert.equal(created.success, true, JSON.stringify(created, null, 2));
+	const projectRoot = join(base, "studio-regions");
+
+	mkdirSync(join(projectRoot, "src", "components"), { recursive: true });
+	writeFileSync(
+		join(projectRoot, "src/components/widget.tsx"),
+		'"use client";\nexport function Widget() {\n\t// Custom StateManagement START\n\tconst [filter, setFilter] = useState("manual-studio-edit");\n\t// Custom StateManagement END\n}\n',
+	);
+
+	const port = await getFreePort();
+	const studio = await startStudio({ projectRoot, port });
+
+	try {
+		const res = await fetch(`${studio.url}/generate`);
+		assert.equal(res.status, 200);
+		const html = await res.text();
+		assert.match(html, /type: tsx/);
+		assert.match(html, /\/\/ Custom \{\{Identifier\}\} START/);
+		assert.match(html, /\/\/ Custom \{\{Identifier\}\} END/);
+		assert.match(html, /Protected regions/);
+		assert.match(html, /StateManagement/);
+		assert.match(html, /Preserved/);
+		assert.match(html, /\/\/ Custom StateManagement START/);
+		assert.match(html, /\/\/ Custom StateManagement END/);
+		assert.match(html, /manual-studio-edit/);
 	} finally {
 		studio.close();
 		await studio.closed;

@@ -13,8 +13,11 @@ import { fileURLToPath } from "node:url";
 
 import {
 	checkPlugin,
+	DEFAULT_CUSTOM_IDENTIFIER_END,
+	DEFAULT_CUSTOM_IDENTIFIER_START,
 	parsePluginPackageJson,
 	renderTemplateString,
+	resolveCustomIdentifiers,
 	validateTemplateSyntax,
 } from "../dist/index.mjs";
 
@@ -205,6 +208,20 @@ test("checkPlugin validates official @firewake/plugin-nextjs templates", async (
 			"primaryForeground",
 		],
 	);
+	assert.deepEqual(
+		result.plugin?.manifest.templates?.map((template) => template.type),
+		["css", "tsx", "tsx", "ts", "ts"],
+	);
+	assert.deepEqual(result.plugin?.manifest.customIdentifierStart, {
+		ts: "// Custom {{Identifier}} START",
+		tsx: "// Custom {{Identifier}} START",
+		css: "/* Custom {{Identifier}} START */",
+	});
+	assert.deepEqual(result.plugin?.manifest.customIdentifierEnd, {
+		ts: "// Custom {{Identifier}} END",
+		tsx: "// Custom {{Identifier}} END",
+		css: "/* Custom {{Identifier}} END */",
+	});
 });
 
 test("parsePluginPackageJson validates firewake.config.fields and rejects duplicates or invalid definitions", () => {
@@ -575,5 +592,318 @@ test("checkPlugin rejects missing templates, syntax errors, and path escapes", a
 			result.issues.filter((i) => i.code === "INVALID_TEMPLATE_SOURCE").length,
 			2,
 		);
+	}
+});
+
+test("parsePluginPackageJson validates template types and customIdentifierStart/End rules", () => {
+	const valid = parsePluginPackageJson({
+		name: "firewake-plugin-regions",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "regions",
+			kind: "integration",
+			displayName: "Regions",
+			customIdentifierStart: {
+				default: "# Custom {{Identifier}} START",
+				ts: "// Custom {{Identifier}} START",
+				html: "<!-- Custom {{Identifier}} START -->",
+			},
+			customIdentifierEnd: {
+				default: "# Custom {{Identifier}} END",
+				ts: "// Custom {{Identifier}} END",
+				html: "<!-- Custom {{Identifier}} END -->",
+			},
+			templates: [
+				{
+					id: "component",
+					scope: "workspace",
+					type: "ts",
+					source: "templates/component.ts.hbs",
+					output: "src/component.ts",
+				},
+				{
+					id: "untyped",
+					scope: "workspace",
+					source: "templates/untyped.txt.hbs",
+					output: "src/untyped.txt",
+				},
+			],
+		},
+	});
+	assert.equal(valid.success, true, JSON.stringify(valid, null, 2));
+	if (valid.success) {
+		assert.equal(valid.plugin.manifest.templates?.[0]?.type, "ts");
+		assert.equal(valid.plugin.manifest.templates?.[1]?.type, undefined);
+		assert.deepEqual(valid.plugin.manifest.customIdentifierStart, {
+			default: "# Custom {{Identifier}} START",
+			ts: "// Custom {{Identifier}} START",
+			html: "<!-- Custom {{Identifier}} START -->",
+		});
+	}
+
+	// Reject reserved "default" as template type.
+	const reservedType = parsePluginPackageJson({
+		name: "firewake-plugin-regions",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "regions",
+			kind: "integration",
+			displayName: "Regions",
+			templates: [
+				{
+					id: "bad",
+					scope: "workspace",
+					type: "default",
+					source: "templates/a.hbs",
+					output: "src/a.ts",
+				},
+			],
+		},
+	});
+	assert.equal(reservedType.success, false);
+
+	// Reject missing or duplicate {{Identifier}} placeholder and multiline values.
+	for (const badPattern of [
+		"// Custom START",
+		"// Custom {{Identifier}} {{Identifier}} START",
+		"// Custom {{Identifier}} START\nsecond line",
+		"{{Identifier}}",
+		"   ",
+	]) {
+		const res = parsePluginPackageJson({
+			name: "firewake-plugin-regions",
+			version: "0.1.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "regions",
+				kind: "integration",
+				displayName: "Regions",
+				customIdentifierStart: badPattern,
+			},
+		});
+		assert.equal(res.success, false, `Expected rejection for ${badPattern}`);
+	}
+
+	// Reject ambiguous start/end pairs (identical or overlapping).
+	for (const [start, end] of [
+		["// Custom {{Identifier}}", "// Custom {{Identifier}}"],
+		["START_{{Identifier}}", "{{Identifier}}_END"],
+		["// {{Identifier}}", "// {{Identifier}}END"],
+	]) {
+		const ambiguous = parsePluginPackageJson({
+			name: "firewake-plugin-regions",
+			version: "0.1.0",
+			firewake: {
+				pluginVersion: 1,
+				id: "regions",
+				kind: "integration",
+				displayName: "Regions",
+				customIdentifierStart: start,
+				customIdentifierEnd: end,
+			},
+		});
+		assert.equal(
+			ambiguous.success,
+			false,
+			`Expected ambiguity rejection for ${start} / ${end}`,
+		);
+	}
+
+	// Reject config fields colliding with customIdentifierStart / customIdentifierEnd.
+	const reservedField = parsePluginPackageJson({
+		name: "firewake-plugin-regions",
+		version: "0.1.0",
+		firewake: {
+			pluginVersion: 1,
+			id: "regions",
+			kind: "integration",
+			displayName: "Regions",
+			config: {
+				fields: [
+					{
+						key: "customIdentifierStart",
+						type: "string",
+						label: "Invalid",
+					},
+				],
+			},
+		},
+	});
+	assert.equal(reservedField.success, false);
+});
+
+test("resolveCustomIdentifiers enforces precedence: YAML-type > YAML-default > Plugin-type > Plugin-default > Built-in", () => {
+	// 1. Built-in default when nothing is configured
+	assert.deepEqual(resolveCustomIdentifiers({ templateType: "ts" }), {
+		start: DEFAULT_CUSTOM_IDENTIFIER_START,
+		end: DEFAULT_CUSTOM_IDENTIFIER_END,
+		startSource: "builtin-default",
+		endSource: "builtin-default",
+	});
+
+	// 2. Plugin default scalar & plugin type override
+	const pluginMap = {
+		default: "// PluginDefault {{Identifier}} START",
+		ts: "// PluginTS {{Identifier}} START",
+	};
+	assert.deepEqual(
+		resolveCustomIdentifiers({
+			templateType: "ts",
+			pluginStart: pluginMap,
+			pluginEnd: "// PluginEnd {{Identifier}} END",
+		}),
+		{
+			start: "// PluginTS {{Identifier}} START",
+			end: "// PluginEnd {{Identifier}} END",
+			startSource: "plugin-type",
+			endSource: "plugin-default",
+		},
+	);
+
+	// Untyped templates ignore type-specific entries and use only defaults.
+	assert.deepEqual(
+		resolveCustomIdentifiers({
+			templateType: undefined,
+			pluginStart: pluginMap,
+			workspaceStart: { ts: "// YamlTS {{Identifier}} START" },
+		}),
+		{
+			start: "// PluginDefault {{Identifier}} START",
+			end: DEFAULT_CUSTOM_IDENTIFIER_END,
+			startSource: "plugin-default",
+			endSource: "builtin-default",
+		},
+	);
+
+	// 3. YAML default beats plugin type; YAML type beats YAML default.
+	assert.deepEqual(
+		resolveCustomIdentifiers({
+			templateType: "ts",
+			pluginStart: pluginMap,
+			workspaceStart: "// YamlScalar {{Identifier}} START",
+		}),
+		{
+			start: "// YamlScalar {{Identifier}} START",
+			end: DEFAULT_CUSTOM_IDENTIFIER_END,
+			startSource: "workspace-default",
+			endSource: "builtin-default",
+		},
+	);
+	assert.deepEqual(
+		resolveCustomIdentifiers({
+			templateType: "ts",
+			pluginStart: pluginMap,
+			workspaceStart: {
+				default: "// YamlDefault {{Identifier}} START",
+				ts: "// YamlTS {{Identifier}} START",
+			},
+			workspaceEnd: {
+				html: "<!-- YamlHTML {{Identifier}} END -->",
+			},
+			pluginEnd: {
+				ts: "// PluginTS {{Identifier}} END",
+			},
+		}),
+		{
+			start: "// YamlTS {{Identifier}} START",
+			end: "// PluginTS {{Identifier}} END",
+			startSource: "workspace-type",
+			endSource: "plugin-type",
+		},
+	);
+});
+
+test("renderTemplateString renders {{#customRegion}} without HTML escaping and preserves indentation and CRLF", () => {
+	const context = {
+		workspace: { name: "app", schemaVersion: 1, type: null, plugins: {} },
+		entities: [],
+	};
+
+	const htmlTemplate =
+		'<div>\n\t{{#customRegion "Header"}}\n\t<h1>Hello</h1>\n\t{{/customRegion}}\n</div>\n';
+	const htmlRendered = renderTemplateString(htmlTemplate, context, {
+		customIdentifiers: {
+			start: "<!-- Custom {{Identifier}} START -->",
+			end: "<!-- Custom {{Identifier}} END -->",
+		},
+	});
+	assert.equal(htmlRendered.success, true);
+	if (htmlRendered.success) {
+		assert.equal(
+			htmlRendered.output,
+			"<div>\n\t<!-- Custom Header START -->\n\t<h1>Hello</h1>\n\t<!-- Custom Header END -->\n</div>\n",
+		);
+	}
+
+	const emptyIndented =
+		'export interface User {\r\n\t{{#customRegion "Fields"}}\r\n\t{{/customRegion}}\r\n}\r\n';
+	const emptyRendered = renderTemplateString(emptyIndented, context, {
+		customIdentifiers: {
+			start: "// Custom {{Identifier}} START",
+			end: "// Custom {{Identifier}} END",
+		},
+	});
+	assert.equal(emptyRendered.success, true);
+	if (emptyRendered.success) {
+		assert.equal(
+			emptyRendered.output,
+			"export interface User {\r\n\t// Custom Fields START\r\n\t// Custom Fields END\r\n}\r\n",
+		);
+	}
+
+	const invalidId = renderTemplateString(
+		'{{#customRegion "Bad Id With Spaces"}}\n{{/customRegion}}\n',
+		context,
+	);
+	assert.equal(invalidId.success, false);
+	if (!invalidId.success) {
+		assert.equal(invalidId.issues[0]?.code, "TEMPLATE_RENDER_ERROR");
+	}
+
+	const inlineRendered = renderTemplateString(
+		'{{customRegion "Notes"}}\n',
+		context,
+		{
+			customIdentifiers: {
+				start: "// Custom {{Identifier}} START",
+				end: "// Custom {{Identifier}} END",
+			},
+		},
+	);
+	assert.equal(inlineRendered.success, true);
+	if (inlineRendered.success) {
+		assert.equal(
+			inlineRendered.output,
+			"// Custom Notes START\n// Custom Notes END\n",
+		);
+	}
+
+	const indentedInline = renderTemplateString(
+		'export function f() {\n\t{{customRegion "Notes"}}\n}\n',
+		context,
+		{
+			customIdentifiers: {
+				start: "// Custom {{Identifier}} START",
+				end: "// Custom {{Identifier}} END",
+			},
+		},
+	);
+	assert.equal(indentedInline.success, true);
+	if (indentedInline.success) {
+		assert.equal(
+			indentedInline.output,
+			"export function f() {\n\t// Custom Notes START\n\t// Custom Notes END\n}\n",
+		);
+	}
+
+	const rejectedIndent = renderTemplateString(
+		'{{#customRegion "Fields" indent="\t"}}\n{{/customRegion}}\n',
+		context,
+	);
+	assert.equal(rejectedIndent.success, false);
+	if (!rejectedIndent.success) {
+		assert.equal(rejectedIndent.issues[0]?.code, "TEMPLATE_RENDER_ERROR");
 	}
 });

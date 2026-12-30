@@ -145,10 +145,21 @@
 				}
 			]
 		},
+		"customIdentifierStart": {
+			"ts": "// Custom {{Identifier}} START",
+			"tsx": "// Custom {{Identifier}} START",
+			"css": "/* Custom {{Identifier}} START */"
+		},
+		"customIdentifierEnd": {
+			"ts": "// Custom {{Identifier}} END",
+			"tsx": "// Custom {{Identifier}} END",
+			"css": "/* Custom {{Identifier}} END */"
+		},
 		"templates": [
 			{
 				"id": "globals-css",
 				"scope": "workspace",
+				"type": "css",
 				"source": "templates/globals.css.hbs",
 				"output": "src/app/globals.css",
 				"description": "Tailwind CSS theme tokens (--primary, --primary-foreground, surfaces) from plugins.nextjs"
@@ -156,6 +167,7 @@
 			{
 				"id": "root-layout",
 				"scope": "workspace",
+				"type": "tsx",
 				"source": "templates/layout.tsx.hbs",
 				"output": "src/app/layout.tsx",
 				"description": "Next.js App Router root layout with brand navbar and metadata"
@@ -163,6 +175,7 @@
 			{
 				"id": "home-page",
 				"scope": "workspace",
+				"type": "tsx",
 				"source": "templates/page.tsx.hbs",
 				"output": "src/app/page.tsx",
 				"description": "Firewake-styled starter homepage with brand hero and domain model overview"
@@ -170,6 +183,7 @@
 			{
 				"id": "entity-types",
 				"scope": "entity",
+				"type": "ts",
 				"source": "templates/entity.ts.hbs",
 				"output": "src/models/{{entity.name}}.ts",
 				"description": "TypeScript interface for each Firewake entity model"
@@ -177,6 +191,7 @@
 			{
 				"id": "entity-index",
 				"scope": "workspace",
+				"type": "ts",
 				"source": "templates/index.ts.hbs",
 				"output": "src/models/index.ts",
 				"description": "Barrel export for all generated entity interfaces"
